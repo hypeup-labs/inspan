@@ -143,8 +143,8 @@ draft Node는 open-items의 `drafts` 범주에 표시하며, 승격·폐기·삭
 유효하게 보류한 draft는 `held`로 표시하고 drafts 게이트를 실패시키지 않습니다.
 기본 설정에서는 커밋된 ChangeSet이 20개를 넘도록 정리하지 않은 draft가 `due`가 되어 머지 게이트를 실패시킵니다.
 
-`finish`는 작업과 관련된 draft를 후속 작업으로 알립니다. 승격·폐기·삭제·보류 연산을 준비하려면
-`settle` 입력을 `inspan answers`에 전달합니다. 상태와 절차는 [스캔과 초안 정리](scan-workflow.md)에 있습니다.
+`finish`는 작업과 관련된 draft를 후속 작업으로 알리고, `--ran` 호출의 `--settle promote`는 그 호출에서 승격합니다.
+폐기·삭제·보류 연산이나 `finish` 밖의 승격을 준비하려면 `settle` 입력을 `inspan answers`에 전달합니다. 상태와 절차는 [스캔과 초안 정리](scan-workflow.md)에 있습니다.
 
 Edge의 `from`이 `to`에 기댑니다.
 규칙이 바뀌면 그 규칙에 기대는 API 등으로 영향 후보를 찾습니다.

@@ -16,6 +16,7 @@ from .content_validation import ContentValidator
 from .file_fingerprint import FingerprintError
 from .history import HistoryQuery
 from .impact_paths import edge_ids, hop_index
+from .node_lifecycle import design_fingerprint
 from .model_store import (atomic_write, decode_json, document_hash, encode_json, project_access, read_snapshot, safe_path,
                           time_order)
 from .record_order import ordered, recorded_at
@@ -55,6 +56,14 @@ def _entry(kind, target, value):
     return {'entity': kind, 'targetId': target,
             'revision': value['revision'] if value is not None else None,
             'hash': document_hash(value) if value is not None else None}
+
+
+def _target(kind, target, value):
+    """A follow-up target: `_entry`, with a live Node's `designHash` (node_lifecycle.design_fingerprint)."""
+    item = _entry(kind, target, value)
+    if kind == 'node' and value is not None:
+        item['designHash'] = design_fingerprint(value)
+    return item
 
 
 class _ModelIndex:
@@ -166,10 +175,32 @@ def _context(query, source, candidate, shared=None):
     return sorted(result, key=lambda item: (item['entity'], item['targetId']))
 
 
-def _basis(source, node_id, context):
+def _design_context_hash(query, context):
+    """The hash of a `_context` with every Node entry's revision and hash read as its design fingerprint
+    (node_lifecycle): a transition among draft, review and approved, or an edit of `content.x-*` keys only, leaves
+    it unchanged; a transition to or from deprecated changes it."""
+    return document_hash([{key: value for key, value in item.items() if key not in ('revision', 'hash')}
+                          | {'design': design_fingerprint(query.nodes.get(item['targetId']))}
+                          if item['entity'] == 'node' else item for item in context])
+
+
+def _basis(source, node_id, context, query):
     node = next(item for item in context if item['entity'] == 'node' and item['targetId'] == node_id)
     return {'sourceTransactionId': source['transactionId'], 'contextHash': document_hash(context),
-            'nodeRevision': node['revision'], 'nodeHash': node['hash']}
+            'nodeRevision': node['revision'], 'nodeHash': node['hash'],
+            'designContextHash': _design_context_hash(query, context),
+            'nodeDesignHash': design_fingerprint(query.nodes.get(node_id))}
+
+
+def basis_current(stored, current):
+    """Whether a stored review basis still describes the `current` one (`_basis` of today's model): by
+    `sourceTransactionId` and `designContextHash` when the stored basis has one, else (a record written without
+    it) the whole basis as it was written."""
+    if 'designContextHash' in stored:
+        return (stored['sourceTransactionId'], stored['designContextHash']) == (
+            current['sourceTransactionId'], current['designContextHash'])
+    return stored == {key: value for key, value in current.items()
+                      if key not in ('designContextHash', 'nodeDesignHash')}
 
 
 def _records(root, change_id, node_id):
@@ -219,7 +250,7 @@ def _follow_ups(history, change_id, ids, context):
                 linked |= any(value is not None and nodes.intersection(artifact_nodes(value))
                               for value in (item['before'], item['after']))
             if linked:
-                targets.append(_entry(item['entity'], item['targetId'], item['after']))
+                targets.append(_target(item['entity'], item['targetId'], item['after']))
         if not targets:
             raise ImpactReviewError('INVALID_FOLLOW_UP', 'follow-up has no recorded Node/Edge/Artifact operation in this context')
         proofs.append({'changeSetId': follow_id, 'transactionId': evidence['transactionId'], 'targets': targets})
@@ -247,7 +278,12 @@ def _fresh_follow_ups(proofs, query):
     # follow-ups on one entity without letting another unchanged entity mask drift.
     for (kind, target), versions in targets.items():
         value = {'node': query.nodes, 'edge': query.edges, 'artifact': query.artifacts}[kind].get(target)
-        if _entry(kind, target, value) not in versions:
+        now = _entry(kind, target, value)
+        # A target recorded with its designHash stays current while the Node's design fingerprint matches (a
+        # later transition among draft, review and approved, or annotation-only edit, keeps it).
+        design = design_fingerprint(value) if kind == 'node' else None
+        if not any({key: item[key] for key in now} == now
+                   or (design is not None and item.get('designHash') == design) for item in versions):
             return False
     return True
 
@@ -304,7 +340,7 @@ def prepare_impact_review(project, change_set_id, node_id, *, track_artifacts=Fa
         records = _records(root, change_set_id, node_id)
         context = _context(query, source, candidate)
         result = {'schemaVersion': SCHEMA_VERSION, 'changeSetId': change_set_id, 'nodeId': node_id,
-                  'basis': _basis(source, node_id, context),
+                  'basis': _basis(source, node_id, context, query),
                   'expectedPreviousRecordId': records[-1]['id'] if records else None}
         if track_artifacts:
             result.update(artifactScope=_artifact_scope(query, context), artifactEvidence=[])
@@ -331,7 +367,7 @@ def record_impact_review(project, request):
             raise ImpactReviewError('REVIEW_CONFLICT', 'another review was recorded; inspect it and prepare again')
         query, _ = check_documents(read_snapshot(root))
         context = _context(query, source, candidate)
-        if request['basis'] != _basis(source, request['nodeId'], context):
+        if not basis_current(request['basis'], _basis(source, request['nodeId'], context, query)):
             raise ImpactReviewError('STALE_REVIEW', 'Node or dependency context changed; review and prepare again')
         proofs = _follow_ups(history, request['changeSetId'], request['assessment']['followUpChangeSetIds'], context)
         if not _fresh_follow_ups(proofs, query):
@@ -355,11 +391,11 @@ def _review_item(root, query, source, change_set_id, node_id, candidate, erased_
     """One candidate's review state as get_impact_reviews lists it."""
     records = _records(root, change_set_id, node_id)
     context = _context(query, source, candidate, shared)
-    basis = _basis(source, node_id, context)
+    basis = _basis(source, node_id, context, query)
     latest = records[-1] if records else None
     reasons = []
     if latest:
-        if latest['request']['basis'] != basis:
+        if not basis_current(latest['request']['basis'], basis):
             reasons.append('design_context_changed')
         if not _fresh_follow_ups(latest['followUps'], query):
             reasons.append('follow_up_result_changed')

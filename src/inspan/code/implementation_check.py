@@ -84,7 +84,8 @@ from .drift import (app_repository, application_files, changed_app_files, code_r
 from ..core.file_fingerprint import FingerprintError, relative_file_path
 from .git_read import GitError, git_read
 from ..core.history import HistoryError, HistoryQuery
-from ..core.impact_paths import annotation_only_operation, hop_index
+from ..core.impact_paths import hop_index, no_design_operation
+from ..core.node_lifecycle import design_fingerprint
 from ..core.impact_review import ImpactReviewError, accepted_review, candidate_reviews, node_reviews
 from ..core.model_store import (decode_json, document_hash, project_access, read_snapshot, recorded_changes, safe_path,
                           transaction_index)
@@ -420,8 +421,9 @@ def managed_code(query, managed, path, app=None):
 
 def design_targets(operations, query):
     """The IDs of the Nodes a ChangeSet's `operations` create, update, restore, repair or transition, as a set: a
-    deleted Node, and one only annotated (every update of it an `annotation_only_operation`, such as an x-conflicts
-    record), are left out. An annotation changes no design, so it owes no code, binding or test run.
+    deleted Node, and one only annotated or settled (every operation of it a `no_design_operation`: an update of
+    `content.x-*` keys only, such as an x-conflicts record, or a transition among draft, review and approved), are
+    left out. Neither changes the design, so it owes no code, binding or test run.
 
     Except when the same ChangeSet's design change reaches the annotated Node over confirmed propagating Edges of
     `query` (from a changed or deleted Node, or from the source of a changed Edge): the Compiler leaves a Node the
@@ -431,7 +433,7 @@ def design_targets(operations, query):
         if op.get('entity') == 'node':
             if op.get('action') == 'delete':
                 seeds.add(op['targetId'])
-            elif annotation_only_operation(op):
+            elif no_design_operation(op):
                 annotated.add(op['targetId'])
             else:
                 found.add(op['targetId'])
@@ -873,9 +875,10 @@ def check_change(scope, query, change_set_id, change, runs, project_arg=None, *,
     files, layers, by_path = scope['files'], scope['layers'], scope['byPath']
     changed_artifacts, observations, unit_checks = scope['changedArtifacts'], scope['observations'], scope['unitChecks']
     unedited, suffixes, coverage = scope['unedited'], scope['suffixes'], scope['coverage']
-    # A Node the ChangeSet only annotated (x-* keys) is no changed Node: neither a cause nor owed code.
+    # A Node the ChangeSet only annotated (x-* keys) or settled (a transition among draft, review and approved) is
+    # no changed Node: neither a cause nor owed code.
     targets = design_targets(change['operations'], query)
-    only_annotated = {op['targetId'] for op in change['operations'] if annotation_only_operation(op)} - targets - {
+    only_annotated = {op['targetId'] for op in change['operations'] if no_design_operation(op)} - targets - {
         op['targetId'] for op in change['operations'] if op.get('entity') == 'node' and op.get('action') == 'delete'}
     # Transitive scope: implementation-layer candidates of a change outside the implementation layers.
     touched = {nid: node for nid, node in _changed_nodes(change, query).items() if nid not in only_annotated}
@@ -1677,8 +1680,15 @@ def _content_review(node, reviews):
     reported = [r for r in reviews if r['request']['assessment']['validation']['semantic']['status'] != 'unverified']
     if not reported:
         return {'state': 'none'}
-    current = (node['revision'], document_hash(node))
-    now = [r for r in reported if (r['request']['basis']['nodeRevision'], r['request']['basis']['nodeHash']) == current]
+    current, design = (node['revision'], document_hash(node)), design_fingerprint(node)
+
+    def reviewed_now(basis):
+        # A basis with nodeDesignHash compares the design fingerprint (a transition among draft, review and
+        # approved keeps it); one written without it, the Node's revision and hash.
+        if 'nodeDesignHash' in basis:
+            return basis['nodeDesignHash'] == design
+        return (basis['nodeRevision'], basis['nodeHash']) == current
+    now = [r for r in reported if reviewed_now(r['request']['basis'])]
     record = (now or reported)[0]
     status = record['request']['assessment']['validation']['semantic']['status']
     return {'state': ('reviewed' if status == 'passed' else 'failed') if now else 'outdated',

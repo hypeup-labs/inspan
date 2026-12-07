@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import tempfile
+import unittest
 
 from fs_support import symlink_or_skip
 from test_artifact_model import binding, create_op
@@ -2236,3 +2237,27 @@ class TransitiveImpactTests(DriftCase):
 if __name__ == '__main__':
     import unittest
     unittest.main()
+
+
+class ContentReviewFreshnessTests(unittest.TestCase):
+    """A content review stays current across a transition among draft, review and approved (nodeDesignHash);
+    a review written without that field keeps the Node revision and hash comparison."""
+
+    def review(self, basis, status='passed'):
+        return {'id': 'ir_' + '1' * 32, 'recordedAt': '2026-01-01T00:00:00Z',
+                'request': {'changeSetId': 'chg_review', 'basis': basis,
+                            'assessment': {'validation': {'semantic': {'status': status}}}}}
+
+    def test_design_fingerprint_and_legacy_basis(self):
+        from inspan.code.implementation_check import _content_review
+        from inspan.core.model_store import document_hash
+        from inspan.core.node_lifecycle import design_fingerprint, transition_node
+        draft = {'id': 'n_review', 'revision': 1, 'lifecycle': 'draft', 'title': 'Rule',
+                 'content': {'rule': 'Seven days', 'x-note': 'seen in code'}}
+        settled = transition_node(draft, 'draft', 'review')
+        legacy = {'nodeRevision': 1, 'nodeHash': document_hash(draft)}
+        current = {**legacy, 'nodeDesignHash': design_fingerprint(draft)}
+        self.assertEqual(_content_review(settled, [self.review(current)])['state'], 'reviewed')
+        self.assertEqual(_content_review(settled, [self.review(legacy)])['state'], 'outdated')
+        retired = transition_node(settled, 'review', 'deprecated')
+        self.assertEqual(_content_review(retired, [self.review(current)])['state'], 'outdated')

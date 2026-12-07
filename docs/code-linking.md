@@ -589,9 +589,13 @@ ChangeSet이 구현 대상 레이어 Node도 바꿨으면 그 Node를 거쳐서�
 | `artifactIds` | 그 Node들을 확인하는 테스트 Artifact의 합집합 |
 | `observations` | 소스·테스트를 포함한 범위 Artifact를 실행 전에 관찰한 ID |
 | `designHash` | 현재 모델과 명시한 ChangeSet 기록의 정규화된 내용 해시 |
+| `designFingerprint` | 선택. `designHash`와 같되 살아 있는 Node마다 설계 지문(`node_lifecycle.design_fingerprint`: `revision`·`lifecycle`·최상위 `content.x-*` 키를 뺀 Node, `deprecated`는 표시)으로 읽은 해시 |
 
 살아 있는 변경 Node마다 confirmed `verifies` 연결이 필요하다. 범위 일부를 빠뜨리거나 실행 뒤 Node·테스트를 추가한 보고는 거부한다.
-모델 해시는 lifecycle·binding과 범위 밖 모델의 변경도 보수적으로 감지한다. 실행 이력과 이름 대지 않은 ChangeSet 기록은 해시에서 제외한다. 바이트·설계·관찰이 바뀌면 `STALE_OBSERVATION`이며
+ChangeSet에서 연산이 모두 draft·review·approved 사이 전이인 Node는 변경 Node로 세지 않는다.
+모델 해시는 binding과 범위 밖 모델의 변경도 보수적으로 감지한다. `designFingerprint`가 있는 범위는 그것만 비교하므로 draft·review·approved
+사이 전이와 `x-*` 주석 키만 고친 편집은 범위를 무효로 하지 않고, `deprecated`로 가거나 거기서 나오는 전이는 무효로 한다. 이 필드가 없는 기록은
+`designHash`로 lifecycle 변경까지 감지한다. 실행 이력과 이름 대지 않은 ChangeSet 기록은 해시에서 제외한다. 바이트·설계·관찰이 바뀌면 `STALE_OBSERVATION`이며
 첫 호출부터 다시 준비한 뒤 실제 테스트를 다시 실행한다. 출력 재사용이나 사후 범위 확장으로 해결할 수 없다.
 실행은 한 개의 append-only 기록이다. `test-run show --change-set`과 구현 확인은 `coverage.changeSetIds`의 각 변경에서 같은 기록을 읽는다.
 동일한 요청의 재시도는 같은 ID를 반환한다. 실패·0개 실행은 각각 `failed`·`no_tests`로 기록한다.

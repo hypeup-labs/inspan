@@ -8,10 +8,9 @@ Every-turn form of `inspan agent show implementation`; adds no permissions.
    `ai-decides`: decide on the first call, `--reason` names the expected impact. Reuse consent only for
    the same `requestHash`; resume committed changes, never reapply (`apply-design`).
 2. Before editing: `inspan context --task "<ticket in a line>" --path <file> --node KEY`; read its policy bodies.
-   Use `--summary` for later state checks, not a new session or changed design.
 3. Edit code and tests, including bypasses and other consumers (`requested-outcome`). Design already right:
-   `inspan fix` (`code-only-fix`). Settle reviewed design and known bindings before final observations/tests;
-   do not auto-promote Nodes or claim tests passed before running them. Test-dependent judgments wait.
+   `inspan fix` (`code-only-fix`). Known bindings go on the first `finish`; never claim tests passed
+   before running them.
 4. `inspan finish <chg> --bind PATH=KEY[,KEY] …` registers, binds and observes the files you wrote
    (`follows:KEY`, `consumes:KEY`; tests default `verifies`; an asset such as `locales/en.json` needs one
    written; a test file an earlier session of this work wrote and named in its handoff, unchanged since,
@@ -28,7 +27,7 @@ Every-turn form of `inspan agent show implementation`; adds no permissions.
    For related ChangeSets, repeat `--include-change <chg>` on the first call only. It freezes inputs;
    the second call uses that scope. Changed inputs require a real rerun.
 5. Then run real tests (all suites in one command) after the first call succeeds:
-   `inspan finish <chg> --bind … && { node --test tests/ > design/test.out 2>&1; inspan finish <chg> --ran $? --output design/test.out -- node --test tests/; }`
+   `inspan finish <chg> --bind … && { node --test tests/ > design/test.out 2>&1; inspan finish <chg> --ran $? --output design/test.out --settle promote -- node --test tests/; }`
    Batch assessed impacts with `inspan finish <chg> --review [chg:]KEY <disposition> "why" --actor "<name>"`
    (repeat `--review`; each needs a judgment). `STALE_OBSERVATION`: record only its `record:` files.
    Changed files: rerun both. Keep widened tests' names; new behavior gets a new test (`checks`).

@@ -134,8 +134,13 @@ config.json 바이트가 저널 머리와 같을 때만 `ai`와 그 범위를 �
 - 구현 파일·테스트 연결과 관찰은 [Artifact 계약](artifacts.md), 실제 검사와 보고 순서는 [구현 작업 흐름](implementation-workflow.md)으로 분리.
 - 테스트 실행 기록([test-run.schema.json](../schemas/test-run.schema.json))의 `summary`는 실행 보고와 기록의 `request` 두 곳 모두
   선택 필드 `failures`(문자열 1–200개, 각 1–500자)를 가진다. 세션이 보고한 실패 테스트 이름이며 Core는 출력에서 뽑지 않는다.
-  요청과 기록의 `request`는 선택 `coverage{changeSetIds, nodeIds, artifactIds, observations, designHash}`로 실제 실행 전에 고정한
+  요청과 기록의 `request`는 선택 `coverage{changeSetIds, nodeIds, artifactIds, observations, designHash, designFingerprint?}`로 실제 실행 전에 고정한
   여러 변경의 검증 범위를 담을 수 있다. 기존 기록에는 필수가 아니며 스키마 버전은 유지한다. [테스트 근거](code-linking.md#테스트-근거)를 따른다.
+- 신선도 기록의 선택 설계 지문 필드: 관찰 `request.basis.designContextHash`, 영향 검토 `basis.designContextHash`·`nodeDesignHash`와
+  후속 증거 Node 대상의 `designHash`, 공유 실행 `coverage.designFingerprint`. 설계 지문(`node_lifecycle.design_fingerprint`)은
+  `revision`·`lifecycle`·최상위 `content.x-*` 키를 뺀 Node이며 `deprecated`이면 그 표시를 더한다. 새 기록은 늘 쓰고, 이 필드가 있는
+  기록은 그것으로 비교해 draft·review·approved 사이 전이와 주석 키만 고친 편집에 낡지 않는다. 이 필드가 없는 기존 기록은 예전 비교를
+  그대로 쓰므로 업그레이드만으로 낡거나 새로 current가 되지 않는다. 스키마 버전은 `0.0.1` 그대로다.
 - 외부 JSON 수정을 미검토 변경으로 가져와 ChangeSet으로 통합하지 않음. Core는 준비 이후의 외부 변경을 해시 충돌로 감지하며 자동으로 승인 이력을 만들지 않음.
 
 이력 기록은 Apply가 소유하고 `HistoryQuery`는 기존 ChangeSet·저널·검증 스냅샷을 읽는다.

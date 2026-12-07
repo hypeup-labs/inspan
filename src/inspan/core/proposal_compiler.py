@@ -317,29 +317,75 @@ def _entries(node, field='x-conflicts'):
 
 
 def check_inferred(proposal, writes, live, decider, warnings):
-    from .inferred_record import write_errors, settle_errors, write_warnings, open_inferred
+    from .inferred_record import write_errors, settle_errors, write_warnings, open_inferred, self_resolved
     from .impact_paths import annotation_path
     by_id = {op['opId']: op for op in proposal['operations']}
+    # Under the AI decider an AI records its own inference closed: a new x-inferred entry resolved by ai:NAME that
+    # cites proposal:<proposalId>#<opId> of this Proposal (inferred_record.self_resolved; listed by its aiDecisions).
+    own = (proposal.get('proposalId'), set(by_id)) if decider == 'ai' else None
     for op_id, before, after, paths in writes:
         if after['id'] not in live:
             continue
         errors = write_errors(before, after)
         if errors:
             raise CompileError(f'{op_id}: ' + '; '.join(errors))
-        errors = settle_errors(before, after, decider=decider)
+        errors = settle_errors(before, after, decider=decider, own=own)
         if errors:
             raise CompileError(f'{op_id}: ' + '; '.join(line for _, line in errors), errors[0][0])
         warnings.extend(f'{op_id}: {line}' for line in write_warnings(before, after))
         op = by_id[op_id]
         design = before is None or any(not annotation_path(path) for path in paths or ())
-        if op.get('basis') == 'inferred' and design and not open_inferred(live[after['id']]):
+        if (op.get('basis') == 'inferred' and design and not open_inferred(live[after['id']])
+                and not (own and self_resolved(before, after, own))):
+            example = self_resolved_example(proposal.get('proposalId'), op, after, before) if own else None
             raise CompileError(f'{op_id}: inferred design needs an open x-inferred question (qi_…): '
-                               'state what was guessed and what to ask', 'INFERRED_UNMARKED')
+                               'state what was guessed and what to ask'
+                               + ('; or, under AI decision mode, record the inference resolved by ai:<name> with '
+                                  f'source proposal:{proposal.get("proposalId")}#{op_id} and its aiDecisions entry. '
+                                  'Ready to paste (fill each <...>; ai:<name> is your --ai-decide name): '
+                                  + example_text(example) if own else ''), 'INFERRED_UNMARKED',
+                               detail={'example': example} if example else None)
     for op in proposal['operations']:
         if (op['action'] == 'transition_node' and op['fromLifecycle'] == 'draft'
                 and op['toLifecycle'] in ('review', 'approved') and open_inferred(live.get(op['nodeId']))):
             raise CompileError(f'{op["opId"]}: answer open estimate questions before promotion (inspan answers)',
                                'ESTIMATE_NOT_DRAFT')
+
+
+def self_resolved_example(proposal_id, op, after, before):
+    """The INFERRED_UNMARKED example under the AI decider: {xInferred, placement, aiDecision} for operation `op` of
+    Proposal `proposal_id` writing Node `after` (a created Node's n_ ID is already derived: new_id). The x-inferred
+    entry is resolved by ai:<name> and cites proposal:<proposalId>#<opId>; the aiDecisions entry names the same Node
+    and question. Placeholders (<...>) stay refused until filled."""
+    from .inferred_record import FIELD, read_inferred
+    op_id = op['opId']
+    taken = {row['id'] for row in read_inferred(after) if row.get('id')}
+    question_id = 'qi_' + re.sub(r'[^A-Za-z0-9_-]', '_', op_id[3:] if op_id.startswith('op_') else op_id)[:60]
+    while question_id in taken:
+        question_id += '_1'
+    entry = {'id': question_id, 'status': 'resolved', 'blocking': False, 'guess': '<what you inferred>',
+             'question': '<what a person would have been asked>',
+             'resolution': {'text': '<what you concluded>', 'sources': [f'proposal:{proposal_id}#{op_id}'],
+                            'decidedBy': 'ai:<name>'}}
+    if op['action'] == 'create_node':
+        placement = f'add it to node.content["{FIELD}"] (a list) of {op_id}'
+    else:
+        present = isinstance((before or {}).get('content'), dict) and isinstance(before['content'].get(FIELD), list)
+        patch = ({'op': 'add', 'path': f'/content/{FIELD}/-', 'value': entry} if present else
+                 {'op': 'add', 'path': f'/content/{FIELD}', 'value': [entry]})
+        placement = {'appendTo': f'{op_id}.changes', 'change': patch}
+    decision = {'kind': 'question', 'nodeId': after['id'], 'questionId': question_id, 'decidedBy': 'ai:<name>',
+                'decision': '<what you concluded>', 'reason': '<why the evidence settles it>',
+                'evidence': [{'reference': '<what you checked>', 'description': '<what it showed>'}]}
+    return {'xInferred': entry, 'placement': placement, 'aiDecision': decision}
+
+
+def example_text(example):
+    placement = example['placement']
+    where = placement if isinstance(placement, str) else (
+        f"append to {placement['appendTo']}: {json.dumps(placement['change'], ensure_ascii=False)}")
+    return (f"x-inferred entry {json.dumps(example['xInferred'], ensure_ascii=False)} ({where}); "
+            f"Proposal aiDecisions entry {json.dumps(example['aiDecision'], ensure_ascii=False)}")
 
 
 def check_kept_questions(proposal, writes, decider, warnings):
@@ -1038,8 +1084,11 @@ def _compile_proposal(proposal, project, now=None, *, inventory=None, index=None
         validate_entity(after, 'node.schema.json')
         proposed_nodes[after['id']] = after
         touched.add(after['id'])
-        # Lifecycle governs the whole design's availability, not one content path.
-        seeds.append((after['id'], analysis.node_change(after['id'], 'lifecycle')))
+        # Deprecation governs the whole design's availability, not one content path; a transition among
+        # draft, review and approved changes no design and seeds nothing (impact_paths: lifecycle_only).
+        seed = analysis.lifecycle_change(after['id'], op['fromLifecycle'], op['toLifecycle'])
+        if seed is not False:
+            seeds.append((after['id'], seed))
         add_operation({
             'id': op['opId'], 'entity': 'node', 'action': 'transition',
             'targetId': current['id'], 'expectedRevision': current['revision'],

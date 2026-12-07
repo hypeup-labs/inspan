@@ -74,7 +74,20 @@ inspan change design/answers-1.proposal.json
 batch Proposal을 고친 후 다시 연결한다. GUI source-map 행에는 답 작성에 필요한 `batchNodeIds`가 없으므로 CLI 보고서를 사용한다.
 
 AI 결정 모드에서는 `--ai ai:<name>`을 사용한다. 답의 근거는 `scan:` 참조, `path@commit`,
-`intake:<brief>#q_…` 같은 검증 가능한 형식으로 기록한다. 답을 담은 Proposal도 기존 compile→prepare→approve/apply 경로를 따른다.
+`intake:<brief>#q_…` 같은 검증 가능한 형식으로 기록한다(`person:NAME`은 person decider에서만). 답을 담은 Proposal도 기존 compile→prepare→approve/apply 경로를 따른다.
+
+AI 결정 모드에서 AI가 스스로 내린 추론을 확인해 줄 사람도 검증 가능한 출처도 없으면(Git 밖 프로젝트에 티켓뿐인 경우) 그 추론을
+처음부터 닫힌 `x-inferred` 항목으로 기록할 수 있다. 같은 연산이 `basis: inferred`를 유지한 채 새 항목을 `status: resolved`,
+`resolution.decidedBy: ai:<name>`, `resolution.sources`에 이 요청 자신 `proposal:<proposalId>#<opId>`(이 Proposal의 ID와 그 연산 하나)를
+담아 쓰고, Proposal의 `aiDecisions`에 그 질문(`kind: question`, `nodeId`, `questionId`)의 이유·근거를 둔다. 그러면 `INFERRED_UNMARKED`
+없이 컴파일되고 `inspan decisions`에 `question`으로 오른다(`inferred_record.self_resolved`). 이 출처는 그 요청이 새로 쓰는 항목에만
+받는다: 이미 있는 열린 질문을 닫을 때나 person decider에서는 `EVIDENCE_UNVERIFIABLE`이다. 다른 Proposal을 가리켜도 같다.
+AI decider에서 `INFERRED_UNMARKED`는 붙여 넣을 예시를 함께 준다: 메시지 끝의 `Ready to paste` 문장과 오류의 `example{xInferred, placement,
+aiDecision}`이다. `xInferred`는 그 연산 ID로 만든 `qi_` ID, `status: resolved`, `resolution.decidedBy: ai:<name>`, 출처
+`proposal:<이 proposalId>#<이 opId>`를 채운 항목이고, `placement`는 둘 곳(만드는 Node는 `node.content["x-inferred"]`, 고치는 Node는
+`changes`에 더할 패치), `aiDecision`은 같은 Node(만드는 Node는 Compiler가 정하는 `n_` ID)와 질문의 `aiDecisions` 항목이다. `<…>` 자리는
+채워야 하며 그대로 두면 거부된다. person decider의 메시지는 그대로다(`proposal_compiler.self_resolved_example`).
+`basis`를 `user_explicit` 등으로 바꿔 검사를 피하지 않는다.
 열린 질문·충돌을 숨기거나 마지막 confirmed 테스트 binding을 없애는 것은 일반 답과 다른 승인 사유를 만든다.
 
 ## 4. draft 정리와 보류

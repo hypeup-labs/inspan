@@ -1106,6 +1106,23 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
+                  "nodeId",
+                  "reason"
+                ],
+                "properties": {
+                  "nodeId": {
+                    "type": "string",
+                    "pattern": "^n_[A-Za-z0-9_-]{3,64}(?![\\s\\S])"
+                  },
+                  "reason": {
+                    "const": "lifecycle_only"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
                   "edgeId",
                   "reason"
                 ],

@@ -185,8 +185,14 @@ intended change changes.
 
 A decision goes first to its Node by Proposal, the Proposal `reason` saying why; never only into a
 hand-written doc (a decisions log, STATUS or handover notes, `CLAUDE.md`). Core never reads those docs,
-so a decision kept only there is lost to the model and to every later session. A hand-written doc may
-mention a decision after a Node holds it.
+so a decision kept only there is lost to the model and to every later session.
+
+Once Nodes hold an area, a hand-written doc that restates it (a decisions log, a policy or spec doc) is
+no longer a design record, even when a README or doc hierarchy names it the authority. Do not add
+decisions or rule changes to it, and do not read it as the current contract: read the Nodes (`context`,
+`get`). Keeping both makes two records that drift. Leave the doc as preserved input, or convert it when
+asked (`doc-conversion`). A process doc (status, handover, `CLAUDE.md`) may name a decision by Node key
+without restating the rule.
 
 A generated document is a registered file whose Artifact `description` is
 `inspan:generated view=<View ID>[ lang=en|ko]`. Its first line (after a `paths:` frontmatter under
@@ -371,6 +377,15 @@ ChangeSets, not elapsed time. `fresh` and `held` do not fail a draft gate; `due`
 `hold_expired`, `hold_invalid` and `hold_exhausted` do. An estimate's open question must be answered before
 promotion or hold. The default grace is 20 ChangeSets; a hold can cover at most 100 ChangeSets.
 
+The drafts this work made or reopened (the `drafts` of a `finish` result) are promoted on the tests' call:
+`inspan finish <chg> --ran <code> --output <file> --settle promote -- <test command>`; `--settle approve`
+goes on to approved. Under AI decision mode add `--ai NAME`: its decision approves each part an AI may
+decide; `--reason` and `--evidence` replace the reason and evidence derived from the test run. It settles
+only when that call ends `done`, through the same settle parts and the `change` path: a part that needs a
+person waits for them (`settle.pending`, their line), an estimate with open questions or a held draft is
+skipped (`settle.skipped`), a refusal is listed (`settle.refused`) and the rest go on. Report each.
+For trash, deprecation, holds, or a promotion outside a `finish`, use a settlement input.
+
 Read `inspan open-items --category drafts --details`. Decide each Node, then write a settlement input:
 
 ```json
@@ -378,8 +393,11 @@ Read `inspan open-items --category drafts --details`. Decide each Node, then wri
 ```
 
 Use `promote` for a settled design (`draft` to `review`, then a separate `review` to `approved` part).
-Make those explicit design judgments and apply their parts before the final file observations and tests
-when the reviewed requirements and source already support them. A lifecycle transition is not a claim
+Make those explicit design judgments and apply their parts before the final `finish` call (its file
+observations and tests) when the reviewed requirements and source already support them. A promotion
+among draft, review and approved changes no design: observations, impact reviews and test runs stay
+current and it owes no code, so a settlement made after `finish` needs no second `finish`. A deprecation
+is a design change and does. A lifecycle transition is not a claim
 that implementation tests passed. Keep test-dependent judgments open until the tests actually run.
 Use `trash` for a draft never confirmed; `deprecate` records retirement of previously confirmed design.
 For duplicates prefer `trash` with `into` naming the surviving Node so references move with it. Merge
@@ -451,7 +469,8 @@ evidence and must not be used to make an inferred relationship appear confirmed.
 The reverse holds too: when the user or a source states it, use that basis and cite it;
 do not label stated evidence `inferred` to stay safe or to avoid approval. A stated relation
 labelled `inferred` is as wrong as an inferred one labelled explicit: it leaves a decided
-relation as a suggestion that nobody was asked to review.
+relation as a suggestion that nobody was asked to review. Never change an operation's `basis` to get
+past a check (`INFERRED_UNMARKED`, an approval): record what you concluded as what it is.
 
 `authored` is the basis of a file you wrote: `create_artifact` and `update_artifact` only.
 Use it only for a file you wrote or edited in this work to build or test the Node it is bound
@@ -505,7 +524,15 @@ reserves the answer and owner removal or retirement for the person's decision. U
 use the recorded AI answer or approval route; do not relabel your reasoning as the person's answer.
 Resolve with `resolution: {text, sources, decidedBy?}`. Sources must be `scan:sf_…`, a relative
 `PATH@COMMIT`, or `intake:BRIEF#q_…` with a human answer; `person:NAME` is also accepted under the person
-decider. Unverifiable sources fail `EVIDENCE_UNVERIFIABLE`. `resolves_question` is an explicit approval
+decider. Unverifiable sources fail `EVIDENCE_UNVERIFIABLE`.
+
+Under AI decision mode you decide your own inferences, and some have no person to ask and no verifiable
+source (a project outside Git with only a ticket). Record such an inference closed in the same operation:
+keep `basis: inferred` and add a new `x-inferred` entry with `status: resolved`, `resolution.decidedBy:
+ai:<name>` and the source `proposal:<proposalId>#<opId>` (this Proposal and the operation writing it), plus
+its `aiDecisions` entry (`kind: question`, `nodeId`, `questionId`, reason, evidence such as the ticket), so
+`inspan decisions` lists it. That source is accepted only for an entry the request adds, under the AI
+decider; an existing open question still needs real evidence. `resolves_question` is an explicit approval
 risk for resolving, deleting or retiring an open question/conflict; initial projects require it.
 Under `standard`, only the person may remove it from the policy, at a terminal; effective `all`
 permits a requested Config change through an AI decision. Do not force an additional approval

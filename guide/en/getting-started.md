@@ -142,8 +142,8 @@ Handle stale [generated documents](generated-docs.md) and identifiers removed fr
 [design-lag procedure](code-linking.md).
 
 Applying a creation Proposal leaves its Nodes in `draft`, even when a person approved the request.
-`finish` checks implementation handoff; it does not promote those Nodes. Read the `drafts` output and use the
-[draft settlement procedure](scan-workflow.md) when their content is ready for review.
+`finish` checks implementation handoff; it promotes those Nodes only when its `--ran` call carries `--settle promote`.
+Otherwise read the `drafts` output and use the [draft settlement procedure](scan-workflow.md) when their content is ready for review.
 
 ## Resuming and diagnosing a stopped step
 

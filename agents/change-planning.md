@@ -296,4 +296,6 @@ planning notes before Apply remain outside the model. A stale record needs a fre
 not copied hashes; no-change/addressed reports do not approve a plan or verify implementation.
 The executor records fresh observations and file-backed reviews (Implementation, `checks`).
 
-After finish succeeds, settle its drafts list through Common `drafts-settle`; hold a named unresolved dependency.
+Settle the drafts of the work through Common `drafts-settle`: `--settle promote` on the `finish --ran`
+call promotes those `finish` reports in that call (a promotion keeps that finish current, so no second
+`finish`); trash, deprecation and holds go through `inspan answers`. Hold a named unresolved dependency.

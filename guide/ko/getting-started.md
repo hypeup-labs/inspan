@@ -138,8 +138,8 @@ PowerShell에서는 `$?` 대신 `$LASTEXITCODE`로 프로세스 종료 코드를
 생성 문서가 낡았으면 [문서 재생성](generated-docs.md), 설계 용어가 코드에서 사라졌으면 [설계 지연](code-linking.md)을 처리합니다.
 
 생성 Proposal을 적용하면 사람이 요청을 승인했더라도 새 Node는 `draft`입니다.
-`finish`는 구현 인계 조건을 검사하며 Node를 승격하지 않습니다. `drafts` 출력을 읽고 내용 검토가 끝난 Node는
-[draft 정리 절차](scan-workflow.md)로 처리합니다.
+`finish`는 구현 인계 조건을 검사하며, `--ran` 호출에 `--settle promote`를 줄 때만 그 Node를 승격합니다.
+그렇지 않으면 `drafts` 출력을 읽고 내용 검토가 끝난 Node는 [draft 정리 절차](scan-workflow.md)로 처리합니다.
 
 ## 이어서 작업하기와 오류 확인
 

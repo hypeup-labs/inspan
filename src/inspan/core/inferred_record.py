@@ -150,6 +150,30 @@ def source_form(ref):
     return None
 
 
+def own_source(ref):
+    """(proposalId, opId) of a `proposal:<proposalId>#<opId>` resolution source, else None: the Proposal that
+    records an AI's own inference already resolved names itself (settle_errors, AI decider only)."""
+    match = re.fullmatch(r'proposal:(prop_[A-Za-z0-9_-]{3,64})#(op_[A-Za-z0-9_-]{1,64})', ref) \
+        if isinstance(ref, str) else None
+    return match.groups() if match else None
+
+
+def _own(source, own):
+    """Whether `source` names the Proposal `own` ((proposalId, opIds)) and one of its operations."""
+    found = own_source(source)
+    return own is not None and found is not None and found[0] == own[0] and found[1] in own[1]
+
+
+def self_resolved(before, after, own):
+    """The x-inferred entries `after` adds already resolved by an AI (`resolution.decidedBy` ai:NAME) with a source
+    naming this Proposal (`own`: (proposalId, opIds)): an inference the AI records closed, under the AI decider."""
+    old = {row['id'] for row in read_inferred(before) if row['state'] in STATES}
+    return [row for row in read_inferred(after)
+            if row['state'] == 'resolved' and row['id'] not in old
+            and str(row['resolution'].get('decidedBy', '')).startswith('ai:')
+            and any(_own(source, own) for source in row['resolution']['sources'])]
+
+
 def write_errors(before, after, ref=None):
     if not _present(after) or (_present(before) and _value(before) == _value(after)):
         return []
@@ -158,7 +182,11 @@ def write_errors(before, after, ref=None):
             for pointer, message in inferred_errors(_value(after), after)]
 
 
-def settle_errors(before, after, ref=None, decider='person'):
+def settle_errors(before, after, ref=None, decider='person', own=None):
+    """Errors of the x-inferred entries a write resolves. Each source must be verifiable (`source_form`; person:NAME
+    for a person decider only). Under the AI decider, an entry this write adds already resolved may also cite
+    `proposal:<proposalId>#<opId>` naming this Proposal and one of its operations (`own`: (proposalId, opIds)): the
+    request itself is the evidence of an inference the AI records closed."""
     name = ref or (after or before or {}).get('id', 'node')
     old = {row['id']: row for row in read_inferred(before) if row['state'] in STATES}
     new = {row['id']: row for row in read_inferred(after) if row['state'] in STATES}
@@ -172,10 +200,14 @@ def settle_errors(before, after, ref=None, decider='person'):
             continue
         for source in row['resolution']['sources']:
             form = source_form(source)
+            if form is None and decider == 'ai' and identifier not in old and _own(source, own):
+                continue
             if form is None or (form == 'person' and decider == 'ai'):
                 found.append(('EVIDENCE_UNVERIFIABLE', f'{name}: {identifier}: {source!r} is not verifiable '
                               'evidence; use scan:sf_…, PATH@COMMIT or intake:BRIEF#q_…'
-                              + (' (person:NAME is also accepted for a person decision)' if decider == 'person' else '')))
+                              + (' (person:NAME is also accepted for a person decision)' if decider == 'person' else
+                                 ' (proposal:<proposalId>#<opId> of this Proposal for an inference it records '
+                                 'already resolved)')))
     return found
 
 

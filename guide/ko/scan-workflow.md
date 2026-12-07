@@ -70,6 +70,12 @@ AI 결정에는 AI가 작성한 interview 답변이나 임의의 설명을 근�
 답변과 함께 설계 본문을 바꿔야 한다면 template의 `changes`에 해당 수정을 명시합니다.
 답변을 기록했다고 본문이 자동으로 다시 작성되지는 않습니다.
 
+AI 결정 모드에서 AI가 내린 결론을 확인해 줄 사람도 검증 가능한 출처도 없을 수 있습니다(예: Git 밖 프로젝트에 티켓만 있는 경우).
+이때 AI는 그 추론을 처음부터 해결된 상태로 기록합니다. 연산은 `basis: inferred`를 그대로 두고, 새 `x-inferred` 항목을
+`status: resolved`, `resolution.decidedBy: ai:<name>`, 출처 `proposal:<proposalId>#<opId>`(이 Proposal과 그 연산 하나)로 쓰며,
+그 질문의 `aiDecisions` 항목을 함께 둡니다. 그러면 `inspan decisions`가 사람에게 그 결정을 보여 줍니다.
+`INFERRED_UNMARKED`를 피하려고 `basis`를 `user_explicit`으로 바꾸면 설계의 출처를 잘못 기록하게 됩니다.
+
 ```bash
 inspan answers design/answers.json --ledger design/scan/ledger-3.json --index design/scan/index.json --inventory design/scan/inventory.json --out design/answers-1.proposal.json
 inspan change design/answers-1.proposal.json --inventory design/scan/inventory.json --index design/scan/index.json
@@ -129,6 +135,10 @@ Node 내용, `revision`, draft 상태, 열린 질문을 읽고 처리 방법을 
 inspan answers design/settle.json --out design/settle-1.proposal.json
 inspan change design/settle-1.proposal.json
 ```
+
+작업이 만들거나 다시 연 draft는 테스트가 통과한 뒤 그 작업의 두 번째 `finish` 호출에 `--settle promote`(또는
+`--settle approve`)를 주어 승격할 수도 있습니다. draft·review·approved 사이 승격은 설계를 바꾸지 않으므로
+파일 관찰·영향 검토·테스트 실행을 낡게 하지 않고 `finish`를 다시 부르게 하지 않습니다. 폐기(`deprecate`)는 설계 변경으로 셉니다.
 
 정리 결과의 `part`는 이번 Proposal의 대상과 연산 수입니다. `remaining`은 후속 처리가 필요한 수,
 `separate`는 승인 조건 때문에 분리한 항목, `refused`는 처리할 수 없는 항목입니다.

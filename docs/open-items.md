@@ -157,7 +157,8 @@ ChangeSet(되돌림 ChangeSet 포함)은 남길 것이 없다. 상태는 `inspan
 ### 등록 파일(`code`)
 
 `drift`·`artifact-observation show`와 같은 관찰 상태다(`artifact_observation.observation_status`). 설계 변경으로 바인딩한
-Node가 바뀐 파일은 바이트가 같아도 `changed`(`design_context_changed`)다. 관찰 이력을 읽을 수 없는 파일은
+Node가 바뀐 파일은 바이트가 같아도 `changed`(`design_context_changed`)다. 설계 지문을 가진 관찰은 draft·review·approved 사이
+전이나 `x-*` 주석 키만 고친 편집으로는 `changed`가 되지 않는다([관찰](artifacts.md#파일-관찰-api와-cli)). 관찰 이력을 읽을 수 없는 파일은
 `unreadable_history`이며 `staleReasons`에 오류 코드가 있다. 다시 관찰해서 풀리는 항목(`unobserved`·`changed`)이 하나라도
 있으면 범주에 한꺼번에 처리하는 `next`가 붙는다:
 `inspan artifact-observation record --state unobserved --state changed`.
@@ -247,7 +248,7 @@ Node를 바꾼 ChangeSet의 확인마다), `severity: error`인 규칙 검사가
 후보는 `unreviewed`·`stale` 범주에도 나오므로 그 `impact-review prepare` 명령으로 함께 풀린다. config
 `implementation.findings: warn`(lite)이면 확인은 오류를 경고로 바꿔 `complete`가 되지만, `ruleSeverity: error`인 항목은 여기서
 오류와 같이 센다(남은 일이다). 그런 항목의 `errors`는 확인의 `summary`대로 0일 수 있다.
-`content.x-*` 주석 키만 고친 ChangeSet은 확인할 Node가 없어(`annotationOnly`) 항목도 창의 기준(anchor)도 되지 않는다.
+`content.x-*` 주석 키만 고치거나 draft·review·approved 사이 전이만 한 ChangeSet은 확인할 Node가 없어(`annotationOnly`) 항목도 창의 기준(anchor)도 되지 않는다.
 
 **최근**의 기준(창):
 
@@ -781,6 +782,8 @@ ChangeSet마다의 저널 검사(`ReviewStatus.status` → `committed_snapshot` 
 `drafts`는 모든 초안을 보여 주되 게이트는 `due`, `estimate_due`, `hold_expired`, `hold_invalid`,
 `hold_exhausted`만 센다(`gate.selected.drafts`). baseline에는 Node·구간 시작·실패 상태의 보조 키를 남기므로
 fresh→due와 새 구간의 기한 초과를 새로운 일로 구분한다. 같은 상태의 나이 증가만으로 digest가 바뀌지 않는다.
+draft를 review·approved로 올리는 정리는 설계를 바꾸지 않아 `code`·`implementation`·`tests`·`impact` 항목을 새로 만들지 않고
+`finish`를 다시 부르게 하지 않는다. `deprecate`는 설계 변경으로 센다.
 
 추정 Node의 lag·coverage·규칙 hit·unguarded 진단은 범주의 `advisory`에 두고 counts·gate·digest에서 제외한다.
 `questions`가 장부 읽기 실패로 not_checked여도 모델 차단 질문을 함께 보이며 그 질문은 게이트를 실패시킨다.

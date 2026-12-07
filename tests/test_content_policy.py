@@ -295,6 +295,8 @@ class ContentReviewTests(PolicyJourney, ReviewProjectCase):
         for item in record['context']:
             item.pop('contentValidation', None)
         record['request']['basis']['contextHash'] = document_hash(record['context'])
+        for field in ('designContextHash', 'nodeDesignHash'):  # an old record has no design fingerprint fields
+            record['request']['basis'].pop(field)
         record['requestHash'] = document_hash(record['request'])
         self.review_path(record).write_bytes(encode_json(record))
         self.assertEqual(self.state()['latestRecord'], record)

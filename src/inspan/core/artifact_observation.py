@@ -36,6 +36,7 @@ from .artifact_model import generated_marker, referenced_nodes
 from .resources import SCHEMA_VERSION, bundled_validator, schema_messages
 from .bulk_input import BulkInputError, glob_regex
 from .file_fingerprint import FingerprintError, fingerprint_file
+from .node_lifecycle import design_fingerprint
 from .model_store import (atomic_write, decode_json, document_hash, encode_json, project_access, read_snapshot,
                           recorded_changes, safe_path, time_order, transaction_index)
 from .record_order import ordered, recorded_at
@@ -95,9 +96,25 @@ def _context(query, artifact):
             for target in sorted(ids)]
 
 
-def _basis(artifact, context):
+def _design_context_hash(query, context):
+    """The hash of a `_context` with every Node entry read as its design fingerprint (node_lifecycle): a
+    transition among draft, review and approved, or an edit of `content.x-*` keys only, leaves it unchanged."""
+    return document_hash([{'entity': item['entity'], 'targetId': item['targetId'],
+                           'design': design_fingerprint(query.nodes.get(item['targetId']))}
+                          if item['entity'] == 'node' else item for item in context])
+
+
+def _basis(query, artifact, context):
     return {'artifactRevision': artifact['revision'], 'artifactHash': document_hash(artifact),
-            'contextHash': document_hash(context)}
+            'contextHash': document_hash(context), 'designContextHash': _design_context_hash(query, context)}
+
+
+def _context_changed(stored, query, context):
+    """Whether a stored basis's design context differs from `context` (today's): by `designContextHash` when the
+    basis has one, else (a record written without it) by the whole `contextHash`."""
+    if 'designContextHash' in stored:
+        return stored['designContextHash'] != _design_context_hash(query, context)
+    return stored['contextHash'] != document_hash(context)
 
 
 def observation_records(root, artifact_id):
@@ -249,12 +266,14 @@ def unedited_design_change(stale_reasons):
 
 
 def _needs_acknowledgement(previous, request):
-    """unedited_design_change for a request: since the `previous` observation the context hash changed and the
-    bytes (checked against today's file) did not."""
+    """unedited_design_change for a request: since the `previous` observation the design context changed
+    (`_context_changed`: its design context hash, or the context hash of a record without one) and the bytes
+    (checked against today's file) did not."""
     if previous is None:
         return False
     old, new = previous['request'], request
-    return old['basis']['contextHash'] != new['basis']['contextHash'] and old['file'] == new['file']
+    key = 'designContextHash' if 'designContextHash' in old['basis'] else 'contextHash'
+    return old['basis'][key] != new['basis'][key] and old['file'] == new['file']
 
 
 def _commit_line(found):
@@ -322,7 +341,7 @@ def _observe(root, query, artifact, records, design_change, outside_commits=None
             'GENERATED_DOC_CHANGED', f"{artifact['path']} changed after Inspan wrote it, before its observation was "
                                      'recorded; nothing was recorded: run the command again (a hand edit is then '
                                      'judged as one)')
-    request = {'schemaVersion': SCHEMA_VERSION, 'artifactId': artifact['id'], 'basis': _basis(artifact, context),
+    request = {'schemaVersion': SCHEMA_VERSION, 'artifactId': artifact['id'], 'basis': _basis(query, artifact, context),
                'file': file, 'expectedPreviousRecordId': previous['id'] if previous else None}
     if design_change is None and _needs_acknowledgement(previous, request):
         raise ArtifactObservationError(
@@ -368,7 +387,7 @@ def observe_unchanged(root, query, artifact, records, reason):
     checked that the file's bytes are that observation's (or that it was never observed)."""
     previous = records[-1] if records else None
     changed = (previous is not None
-               and previous['request']['basis']['contextHash'] != document_hash(_context(query, artifact)))
+               and _context_changed(previous['request']['basis'], query, _context(query, artifact)))
     return _observe(root, query, artifact, records, {'reason': reason[:REASON_LIMIT]} if changed else None)
 
 
@@ -409,7 +428,7 @@ def observation_status(root, query, artifact_id, record):
         basis = record['request']['basis']
         if basis['artifactHash'] != document_hash(artifact):
             reasons.append('artifact_changed')
-        if basis['contextHash'] != document_hash(context):
+        if _context_changed(basis, query, context):
             reasons.append('design_context_changed')
     try:
         file = fingerprint_file(root.parent, artifact['path'])
@@ -656,7 +675,7 @@ def _bound_only(query, before, previous):
     bindings the ChangeSet itself wrote."""
     try:
         return (before is not None
-                and document_hash(_context(query, before)) == previous['request']['basis']['contextHash'])
+                and not _context_changed(previous['request']['basis'], query, _context(query, before)))
     except KeyError:  # a Node it was bound to is gone
         return False
 

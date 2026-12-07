@@ -42,6 +42,11 @@
             "contextHash": {
               "type": "string",
               "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+            },
+            "designContextHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+              "$comment": "contextHash with every Node entry read as its design fingerprint (without revision, lifecycle and top-level content.x-* keys; deprecated marked). When present, freshness compares this instead of contextHash."
             }
           }
         },

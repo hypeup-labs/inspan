@@ -2,6 +2,7 @@
 import _paths  # noqa: F401  (puts src/ first on sys.path)
 from functools import partial
 from copy import deepcopy
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,26 @@ class ObservationCase(ArtifactCase):
 
     def record_path(self, record):
         return self.project / f'artifact-observations/{self.aid}/{record["id"]}.json'
+
+    def transition_node(self, node_id, target, suffix):
+        node = ModelQuery(self.project).get_node(node_id)
+        op = {'opId': 'op_transition', 'action': 'transition_node', 'basis': 'user_explicit',
+              'reason': 'Settle design', 'nodeId': node_id, 'expectedRevision': node['revision'],
+              'fromLifecycle': node['lifecycle'], 'toLifecycle': target}
+        self.commit_ops([op], suffix)
+
+    def settle_node(self, node_id, suffix):
+        """A transition among draft, review and approved: draft -> review, else back to draft."""
+        lifecycle = ModelQuery(self.project).get_node(node_id)['lifecycle']
+        self.transition_node(node_id, 'review' if lifecycle == 'draft' else 'draft', suffix)
+
+    def drop_design_fields(self, path, *fields):
+        """A record as written before the design fingerprint fields existed."""
+        record = json.loads(path.read_text())
+        basis = record['request']['basis']
+        for field in fields:
+            basis.pop(field)
+        path.write_bytes(encode_json(record))
 
 
 class ArtifactObservationTests(ObservationCase):
@@ -102,6 +123,35 @@ class ArtifactObservationTests(ObservationCase):
         op = self.update_op(self.aid, [{'op':'replace','path':'/bindings/0/nodeId','value':'n_ux_005'}])
         self.commit_ops([op], 'rebind')
         self.assertIn('artifact_changed', self.status()['staleReasons'])
+
+    def test_a_lifecycle_only_transition_keeps_the_observation_and_a_deprecation_does_not(self):
+        record = self.observe()
+        self.assertIn('designContextHash', record['request']['basis'])
+        self.settle_node('n_dom_002', 'settle')
+        self.assertEqual(self.status()['state'], 'current')
+        self.transition_node('n_dom_002', 'deprecated', 'retire')
+        self.assertIn('design_context_changed', self.status()['staleReasons'])
+
+    def test_an_annotation_only_edit_keeps_the_observation(self):
+        self.observe()
+        op = {'opId': 'op_note', 'action': 'update_node', 'basis': 'user_explicit', 'reason': 'Note the code',
+              'nodeId': 'n_dom_002', 'expectedRevision': ModelQuery(self.project).get_node('n_dom_002')['revision'],
+              'changes': [{'op': 'add', 'path': '/content/x-note', 'value': 'Seen in src/app.py'}]}
+        self.commit_ops([op], 'note')
+        self.assertEqual(self.status()['state'], 'current')
+
+    def test_a_record_without_the_design_context_hash_keeps_the_legacy_comparison(self):
+        record = self.observe()
+        self.drop_design_fields(self.record_path(record), 'designContextHash')
+        self.assertEqual(self.status()['state'], 'current')
+        self.settle_node('n_dom_002', 'settle')
+        self.assertIn('design_context_changed', self.status()['staleReasons'])
+        # Re-observing it then needs an acknowledgement, as before; the new record carries the hash.
+        with self.assertRaises(ArtifactObservationError) as caught:
+            self.observe()
+        self.assertEqual(caught.exception.code, 'DESIGN_CHANGE_UNACKNOWLEDGED')
+        renewed = self.observe(reason='Only the lifecycle of the rule changed')
+        self.assertIn('designContextHash', renewed['request']['basis'])
 
     def test_unrelated_branch_does_not_invalidate_file_evidence(self):
         self.observe()
@@ -265,6 +315,26 @@ class ArtifactReviewTests(ObservationCase):
         self.assertEqual(self.item()['implementationFreshness'], 'stale')
         self.commit_ops([self.delete_op(self.aid)], 'delete_file')
         self.assertEqual(self.item()['validation']['implementation'], 'unverified')
+
+    def test_a_lifecycle_only_transition_keeps_the_review_and_a_deprecation_does_not(self):
+        record = self.save()
+        self.assertIn('designContextHash', record['request']['basis'])
+        self.assertIn('nodeDesignHash', record['request']['basis'])
+        self.settle_node('n_dom_002', 'settle')
+        self.settle_node('n_prd_003', 'settle_candidate')
+        item = self.item()
+        self.assertEqual((item['state'], item['implementationFreshness']), ('current', 'current'))
+        self.assertEqual(item['validation'], {'semantic': 'reported_passed', 'implementation': 'reported_passed'})
+        self.transition_node('n_dom_002', 'deprecated', 'retire')
+        self.assertEqual(self.item()['state'], 'stale')
+
+    def test_a_review_without_the_design_fields_keeps_the_legacy_comparison(self):
+        record = self.save()
+        path = self.project / f'reviews/{self.source}/n_prd_003/{record["id"]}.json'
+        self.drop_design_fields(path, 'designContextHash', 'nodeDesignHash')
+        self.assertEqual(self.item()['state'], 'current')
+        self.settle_node('n_dom_002', 'settle')
+        self.assertIn('design_context_changed', self.item()['staleReasons'])
 
     def test_design_drift_invalidates_both_reports_even_with_identical_bytes(self):
         self.save(); self.edit_node('n_dom_002', 'new_rule')

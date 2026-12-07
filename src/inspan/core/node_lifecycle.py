@@ -44,6 +44,24 @@ def _design(node):
     return design
 
 
+def design_fingerprint(node):
+    """The hash of what a Node says, for freshness checks: the Node without `revision`, `lifecycle` and its
+    top-level `content.x-*` annotation keys (as _design reads them), plus a `deprecated` marker for a deprecated Node.
+
+    A transition among draft, review and approved, and an edit of annotation keys only, leave it unchanged: neither
+    changes the design an observation, impact review, content review or test run was made against. A transition to
+    or from `deprecated` changes it. None for an absent Node."""
+    if node is None:
+        return None
+    value = {key: item for key, item in node.items() if key not in ('revision', 'lifecycle')}
+    if isinstance(value.get('content'), dict):
+        value['content'] = {key: item for key, item in value['content'].items()
+                            if not key.startswith(ANNOTATION_PREFIX)}
+    if node.get('lifecycle') == 'deprecated':
+        value['deprecated'] = True
+    return document_hash(value)
+
+
 def revise_node(before, patched):
     """Finalize a content edit without carrying review/approval to changed data.
 

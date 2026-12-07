@@ -24,7 +24,8 @@ Core 복구 계약을 따른다. 계획의 의미적 차단 사항이 남으면 
 기존 영향 목록을 보존하는 것으로 최종 연결의 누락을 해결할 수 없다. 일반 작업에서는 이미 알려진
 상호 의존 수정들을 가능한 한 한 ChangeSet에 묶는다.
 
-`content.x-*` 주석 키만 바꾼 Node(충돌 기록 `x-conflicts`, `x-staleDocs` 같은 메모)는 설계를 바꾸지 않으므로 구현 의무가 없다.
+`content.x-*` 주석 키만 바꾼 Node(충돌 기록 `x-conflicts`, `x-staleDocs` 같은 메모)와 draft·review·approved 사이에서 전이만 한 Node(초안 정리)는
+설계를 바꾸지 않으므로 구현 의무가 없다. `deprecated`로 가거나 거기서 나오는 전이는 설계 변경으로 센다.
 `implementation-check`는 그 Node에 코드·테스트를 요구하지 않고(`node_without_code` 등 없음) 구현 레이어의 것만 결과의
 `annotationOnly`(`nodeId`·`key`·`layer`)에 적는다. 그런 ChangeSet은 open-items `implementation`에 세지 않고, 코드 빚의 출처나
 binding 초안의 대상 ChangeSet(`implementation_check.design_targets`)으로도 고르지 않는다. 같은 Node에 설계 키 수정이 함께 있거나, 같은 ChangeSet의 설계 변경이 확정 Edge로 그 Node에 닿으면
@@ -33,7 +34,8 @@ binding 초안의 대상 ChangeSet(`implementation_check.design_targets`)으로�
 ## 테스트와 관찰의 순서
 
 1. 코드·테스트·빌드를 준비하고, 검토 근거가 갖춰진 설계 상태 정리와 알려진 binding 변경을 마친다.
-   Node 승격은 명시적 설계 판단이며 테스트 통과를 뜻하지 않는다. 테스트 결과가 필요한 판단은 실행 뒤까지 남긴다.
+   Node 승격은 명시적 설계 판단이며 테스트 통과를 뜻하지 않는다. 테스트 결과가 필요한 판단은 실행 뒤까지 남긴다
+   (이 작업이 만든·다시 연 draft는 `finish --ran … --settle promote`가 통과를 기록한 같은 호출에서 올린다).
    필요한 파일을 Artifact로 등록한다. 누락된 연결은 보완하거나
    미검증 범위로 남긴다. 명령은 프로젝트 설정과 요청에서 확인하며 Node의 문자열을 실행하지 않는다.
 2. 테스트 **전에** 검토 scope의 파일과 필요한 추가 입력을 `artifact-observation record`로 기록한다.
@@ -145,4 +147,8 @@ Node 테스트, 설계 대조, 실패·수정·재검증, 관찰과 6개 영향 
 
 ## 초안의 전체 상태
 
-`finish`의 작업 범위 게이트와 프로젝트의 draft 정리는 별개다. finish는 draft 상태를 안내하고, `open-items --fail-on scan|merge|cutover`가 해당 프로젝트 조건을 검사한다. estimate에서 생긴 advisory는 구현 실패로 세지 않는다. [초안 정리](scan-workflow.md)를 참고한다.
+`finish`의 작업 범위 게이트와 프로젝트의 draft 정리는 별개다. finish는 이 작업이 만든·다시 연 draft를 안내하고(`drafts`),
+`--ran` 호출의 `--settle promote|approve`가 그 호출이 `done`일 때 같은 호출에서 `answers` 정리와 같은 draft-settle Proposal을 `change` 경로로
+적용한다(AI 결정 모드면 `--ai NAME`의 결정, decider `person`이면 승인이 필요한 부분은 사람을 기다림. 추정·보류 draft는 건너뜀).
+draft·review·approved 사이의 승격은 관찰·커버리지를 낡게 하지 않아 다시 finish하지 않는다([finish](cli.md#구현-마무리-finish)).
+보류·폐기·삭제 같은 다른 정리는 `answers` 정리 입력으로 한다. `open-items --fail-on scan|merge|cutover`가 해당 프로젝트 조건을 검사한다. estimate에서 생긴 advisory는 구현 실패로 세지 않는다. [초안 정리](scan-workflow.md)를 참고한다.

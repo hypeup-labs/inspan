@@ -43,6 +43,23 @@
               "type": "null"
             }
           ]
+        },
+        "designContextHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "$comment": "contextHash with every Node entry read as its design fingerprint (without revision, lifecycle and top-level content.x-* keys; deprecated marked). When present, freshness compares sourceTransactionId and this instead of the whole basis."
+        },
+        "nodeDesignHash": {
+          "$comment": "The candidate Node's design fingerprint (null for an absent Node). When present, a content review compares this instead of nodeRevision and nodeHash.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -325,6 +342,11 @@
               }
             }
           ]
+        },
+        "designHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "$comment": "A follow-up Node target's design fingerprint. When present, the follow-up stays current while the Node's design fingerprint matches."
         }
       },
       "allOf": [
