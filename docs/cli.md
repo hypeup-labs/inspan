@@ -692,7 +692,7 @@ prepare만 되고 승인을 기다리는 ChangeSet이면 `CHANGESET_PENDING_APPR
 `unaddressed_impact` 오류로 내고(`impactScope`에 후보·원인 Node·Edge 경로·파일 상태), 항목의 `next`에 그 후보의
 `impact-review prepare <chg> <후보> --out review-<후보>-<기준>.json`과 `record` 명령을 둔다(`<기준>`은 검토 기준 해시 12자리라
 검토가 낡은 다음 회차에도 그대로 실행된다). 두 명령 사이에 실제 assessment를 더한다
-([전이 범위](code-linking.md#설계-레이어-변경의-전이-범위)). `content.x-*` 주석 키만 고친 Node는 같은 ChangeSet의 설계 변경이 닿지 않으면 코드를 요구하지 않고, 구현 대상 레이어의 것은
+([전이 범위](code-linking.md#설계-레이어-변경의-전이-범위)). `content.x-*` 주석 키만 고친 Node와 draft·review·approved 사이에서 전이만 한 Node는 같은 ChangeSet의 설계 변경이 닿지 않으면 코드를 요구하지 않고, 구현 대상 레이어의 것은
 `annotationOnly`(`nodeId`·`key`·`layer`, 있을 때만)에 적는다([구현 흐름](implementation-workflow.md#책임과-실행-경계)). `drift`·`implementation-check`·관찰 묶음이 출력하는 다음 명령은
 `--project`로 실행했으면 같은 `--project`를 붙여, 같은 폴더에서 그대로 실행된다.
 
@@ -1249,13 +1249,17 @@ inspan finish chg_REPLACE_WITH_ACTUAL_ID [--bind src/a.mjs=ARC-001,follows:DOM-0
 # 2) 실제 테스트를 돌리고 같은 줄에서 기록·영향 검토·게이트
 node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL_ID --ran $? --output design/test.out \
   --review NODE_KEY no_change "이유" --actor "실제 검토 주체" -- node --test tests/
+# 2') 같은 두 번째 호출에서 이 작업이 만든·다시 연 draft를 review로 정리(AI 결정 모드면 --ai NAME)
+node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL_ID --ran $? --output design/test.out \
+  --settle promote --ai ai:NAME -- node --test tests/
 ```
 
 `finish`는 managed 프로젝트의 구현 뒤 단계(연결 초안·제출, 관찰, 테스트 기록, 영향 검토, 게이트)를 두 번의 호출로 묶는다.
 각 단계는 따로 실행할 때와 같은 Core 함수이고 승인·검사는 그대로다. Core는 테스트를 실행하지 않는다.
 `finish`·`fix`의 `--` 뒤에는 실행한 테스트 명령과 그 옵션을 적는다. `--ran`·`--output` 등 Inspan 옵션은 `--` 앞에 둔다.
 `finish`의 Inspan 옵션은 ChangeSet ID 앞뒤에 둘 수 있으며, Python 3.10 이상에서 같은 형식으로 해석한다.
-검토가 끝난 설계의 상태 정리와 알려진 binding 변경을 첫 호출 전에 마친다. 설계 승격은 명시적 판단이며 아직 실행하지 않은 테스트의 통과를 뜻하지 않는다.
+알려진 binding 변경은 첫 호출 전에 마친다. 설계 승격은 명시적 판단이며 아직 실행하지 않은 테스트의 통과를 뜻하지 않는다.
+테스트 결과에 기대는 draft 정리는 두 번째 호출의 `--settle`이 통과를 기록한 같은 호출에서 한다(아래).
 
 같은 구현 작업의 여러 ChangeSet을 실제 테스트 한 번으로 확인하려면 첫 호출에 `--include-change RELATED_CHG`를 반복한다.
 주 ChangeSet과 명시한 ChangeSet들의 Node·테스트·파일 관찰 및 설계 해시를 실행 전에 고정한다. 살아 있는 변경 Node에는 confirmed `verifies` 연결이 필요하다.
@@ -1381,6 +1385,21 @@ node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL
   그대로인 파일과 `condition`(dead·stale)이 있는 파일(첫 호출은 관찰 기록이 없을 때 baseline만 남김)도 범위 밖이고, 관찰이 current가 아니면
   `unedited` 정보(`conditioned`는 `kind: conditioned`)로 보인다. `check.thirdParty`가 있으면 텍스트에 `info: n third-party path(s) changed
   (node_modules): not checked` 한 줄이 붙는다.
+- draft 정리: 범위 안에 이 작업(이 ChangeSet과 `--include-change` 집합)이 만들었거나 다시 연 draft가 남으면 결과에 `drafts{items, line}`이 붙고
+  텍스트는 그 줄을 보인다. `--ran` 호출에 `--settle promote`를 주면, 그 호출이 `done`으로 끝난 뒤 같은 호출에서 그 draft를 review로 올린다.
+  `--settle approve`는 이어 같은 Node(와 이 작업이 바꾼 review Node)를 approved로 올린다. 각 부분은 `answers` 정리와 같은
+  draft-settle Proposal(`draft_settle.settle_part`, 같은 승인 경로끼리 묶음)을 `design/finish-<chg8>-settle-<n>.proposal.json`에 쓰고
+  `change`와 같은 Core 경로로 제출한다. AI 결정 모드에서는 `--ai NAME`이 필요하고(없으면 `INVALID_INPUT`, 아무것도 기록하지 않음),
+  AI가 결정할 수 있는 부분은 `change --ai-decide`처럼 그 AI의 결정으로 승인·적용된다. 결정 이유와 근거는 이 finish(테스트 실행 ID와 개수,
+  구현 확인, 게이트)에서 만들고 `--reason`·`--evidence`가 바꾼다. decider `person`에서 `--ai`·`--evidence`는 `AI_DECIDES_OFF`이고,
+  승인이 필요한 부분은 prepare까지 하고 사람을 기다린다(스스로 승인하지 않음. `pending[].line`이 사람의 `apply --approve` 줄). 같은 호출을
+  다시 하면 그 요청은 다시 준비하지 않고(`SETTLE_PENDING_ELSEWHERE`), 승인 파일이 그 요청을 승인했으면 적용한다. 열린 x-inferred 질문이 있는
+  추정(`ESTIMATE_NOT_DRAFT`)과 보류된 draft(`DRAFT_HELD`)는 올리지 않고 `skipped`에 둔다. 거부된 Node는 `refused{nodeId, code, message}`에
+  두고 나머지는 계속한다. 결과는 `settle{mode, status, to, reason, parts[{to, nodeIds, keys, route, status, changeSetId, proposal,
+  approvedBy?}], applied, pending, refused, skipped}`이고 `status`는 `settled`·`partial`·`pending`·`refused`·`skipped`·`nothing`,
+  `done`이 아니면 `not_run`(정리하지 않음)이다. 무언가 적용되면 게이트를 다시 읽는다. draft·review·approved 사이의 승격은 설계를 바꾸지 않아
+  관찰·검토·커버리지를 낡게 하지 않으므로 다시 finish할 필요가 없다. 텍스트는 `settle (promote: draft -> review): settled`와 적용한 부분마다
+  `  applied <chg>: KEY -> review (approved by ai:NAME)`, 기다리는 Node마다 `  [for the person] …` 줄이다. 종료 코드는 `done` 판정 그대로다.
 - 첫 호출 `status`: `observed`(0, `next`에 테스트 줄), `needs_binding`(1, 연결할 Node를 모르거나 코드·테스트 코드가 빠진 Node가 남음. `left`에 전부,
   `next`에 플래그를 모은 한 줄. 코드가 빠진 Node마다 `--bind <file>=KEY` 자리표시를 붙인다: L5 Node는 `<file>=follows:KEY`, 테스트 코드가 빠진 명세는
   `<test file>=KEY`. 노트가 Node마다 층·type과 그 자리표시를 적는다. 같은 파일을 이름 댄 `--bind` 여럿은 한 값으로 합쳐지므로(같은 선택은 한 번)

@@ -66,6 +66,8 @@ TEST_OUT = 'design/test.out'  # where the printed template sends the test output
 TEST_PLACEHOLDER = '<your test command>'
 EDGE_STATES = {'--confirm-edge': 'confirmed', '--reject-edge': 'rejected'}
 REVIEW_DISPOSITIONS = tuple(d for d in DISPOSITIONS if d != 'addressed')  # addressed needs a follow-up ChangeSet
+SETTLE_MODES = ('promote', 'approve')  # --settle: draft -> review; draft -> review -> approved
+SETTLE_PARTS_MOST = 20  # settle parts one --settle call applies, at most (each part is one draft-settle Proposal)
 
 
 def add_finish(commands, project):
@@ -128,6 +130,13 @@ def add_finish(commands, project):
                              "test run as evidence; the candidate's files are observed first with this reason; KEY "
                              "alone is a candidate of this ChangeSet (repeatable)")
     second.add_argument("--actor", help="with --review: your name (recorded as an agent)")
+    second.add_argument("--settle", choices=SETTLE_MODES,
+                        help="when this call ends done: promote the drafts this work made or reopened (its "
+                             "--include-change set too) to review (promote), then to approved (approve), through the "
+                             "draft-settle Proposal and the path of `change`; under AI decision mode with --ai NAME "
+                             "(the AI decision of each part an AI may decide; --reason and --evidence override the "
+                             "ones derived from the test run), otherwise a part that needs approval waits for the "
+                             "person; estimates and held drafts are skipped and reported")
     sub.add_argument("--format", choices=("text", "json"), default="text", help="output (default: %(default)s)")
 
 
@@ -1614,6 +1623,7 @@ def same_call(args, *extra):
         words += [w for key in args.nodes or () for w in ('--node', key)]
         words += [w for review in args.review or () for w in ('--review', *review)]
         words += ['--actor', args.actor] if args.actor else []
+        words += ['--settle', args.settle] if getattr(args, 'settle', None) else []
     else:
         words += [w for cid in getattr(args, 'include_changes', None) or () for w in ('--include-change', cid)]
         words += [w for path in args.files or () for w in ('--file', path)]
@@ -1779,7 +1789,8 @@ def _decide_edges_after(project, args, change, token, result):
     current observations. Nothing is decided when a file of the token changed (the run is refused as
     STALE_OBSERVATION). Returns the token."""
     stem = f'finish-{args.change_set_id[4:12]}'
-    acknowledged = ai_acknowledgement(project, args)
+    # --ai on a --ran call is the Edges' AI decision only beside --confirm-edge/--reject-edge (else --settle's).
+    acknowledged = ai_acknowledgement(project, args) if args.confirm_edge or args.reject_edge else None
     edge_ops, notes, _ = _edge_ops(project, args)
     draft = edge_draft(stem, args.change_set_id, edge_ops)
     with project_access(project, mode='read') as root:
@@ -2100,8 +2111,11 @@ def scoped_gate(project, args, scope, line_for, check=None):
     draft_rows = [item for item in report['categories'].get('drafts', {}).get('items', [])
                   if (item.get('enteredDraft') or {}).get('changeSetId') in scope['changeSetIds']
                   or item.get('lastEntered') in scope['changeSetIds']]
-    drafts = {'items': [{key: item.get(key) for key in ('nodeId', 'key', 'state', 'ageChangeSets')} for item in draft_rows],
-              'line': f'{len(draft_rows)} draft(s) this work made or reopened: settle them (inspan answers <settle.json> --out …; agents: drafts-settle)'}
+    drafts = {'items': [{key: item.get(key) for key in ('nodeId', 'key', 'state', 'ageChangeSets', 'revision')}
+                        for item in draft_rows],
+              'line': f'{len(draft_rows)} draft(s) this work made or reopened: settle them with --settle promote '
+                      'on the --ran call (this call again with it; agents: drafts-settle); a promotion among draft, '
+                      'review and approved keeps this finish current: no second finish'}
     reported = report['categories']['decisions'].get('reportLine')
     return {'scopeGate': scope_gate(mine, GATE), 'projectGate': gate(report, GATE), 'elsewhere': elsewhere,
             'left': left, **({'decisionsReport': reported} if reported else {}), **({'drafts': drafts} if draft_rows else {})}
@@ -2169,6 +2183,215 @@ def elsewhere_note(found):
             f"outside this change ({counts}): report it as existing work, not as this change's")
 
 
+# --- settling the drafts of a done finish (--settle) ------------------------------------------------------------
+
+def settle_words(project, args):
+    """Check the AI decision words of a --ran call with --settle before anything is written: under AI decision mode
+    --ai NAME is needed (each part an AI may decide is that AI's decision); --ai or --evidence without it is
+    AI_DECIDES_OFF. --reason and --evidence are optional (derived from the run); --evidence needs --ai."""
+    from ..core.ai_decisions import evidence_items, normalize_actor
+    if ai_decides(project):
+        if args.ai is None:
+            argv = same_call(args, '--ai', AI_NAME)
+            raise CLIError('INVALID_INPUT', '--settle under AI decision mode needs --ai NAME: each settle part an AI '
+                           'may decide is approved by that AI\'s decision; nothing was recorded: ' + shlex.join(argv),
+                           nextArgv=[argv])
+    elif args.ai is not None or args.evidence:
+        raise CLIError('AI_DECIDES_OFF', '--ai and --evidence decide settle parts only under AI decision mode (a '
+                       'person turns it on with inspan config ai-decides on); without them a part that needs '
+                       'approval waits for the person; nothing was recorded')
+    try:
+        if args.ai is not None:
+            normalize_actor(args.ai)
+        if args.evidence:
+            evidence_items(args.evidence)
+        if args.reason is not None:
+            checked_text(args.reason, '--reason')
+    except ValueError as exc:
+        raise CLIError('INVALID_INPUT', f'{exc}; nothing was recorded') from exc
+
+
+def settle_report(mode, **fields):
+    return {'mode': mode, 'status': 'nothing', 'to': SETTLE_TARGETS[mode], 'reason': None, 'parts': [],
+            'applied': [], 'pending': [], 'refused': [], 'skipped': [], **fields}
+
+
+SETTLE_TARGETS = {'promote': ['review'], 'approve': ['review', 'approved']}
+
+
+def settle_reason(args, result):
+    """(reason, evidence pairs) of the settlement: --reason and --evidence when given, else derived from this
+    finish (its test run, the implementation check and the scope gate)."""
+    run = result.get('testRun') or {}
+    if run.get('status') == 'recorded':
+        s = run['summary']
+        found = (f"test run {run['id']} {run['outcome']} ({s['passed']} passed, {s['failed']} failed, "
+                 f"{s['skipped']} skipped)")
+        evidence = [[run['id'], f"{shlex.join(args.argv or ['-'])}: exit {args.ran}, {s['passed']} passed, "
+                                f"{s['failed']} failed, {s['skipped']} skipped"]]
+    else:
+        found = f"the tests exited {args.ran} (no registered test code: no run recorded)"
+        evidence = [[f'finish {args.change_set_id}', f"{shlex.join(args.argv or ['-'])}: exit {args.ran}"]]
+    evidence.append([f'implementation-check {args.change_set_id}', 'complete; the gate of this change passed'])
+    reason = args.reason or (f"finish {args.change_set_id} is done: {found}, the implementation check is complete "
+                             "and the gate of this change passed; the design matches the checked code")
+    return reason, [list(pair) for pair in args.evidence] if args.evidence else evidence
+
+
+def _settle(project, args, change, token, result):
+    """`settle` of a --ran call with --settle that ended done: the drafts this work made or reopened (`drafts` of the
+    scope gate: this ChangeSet and its --include-change set) promoted to review, and with `approve` the same Nodes
+    (and the review Nodes this work changed) to approved. Each part is a draft-settle Proposal
+    (draft_settle.settle_part) run through `change` (submit: --ai-decide with this call's AI decision when the part's
+    route is ai), so approval works as `answers` + `change` would: a part that needs a person's approval is prepared
+    and waits (pending, with the person's line), never self-approved. An estimate (open x-inferred questions) or a
+    held draft is skipped; a refusal is reported and the rest go on."""
+    from ..core.ai_decisions import normalize_actor
+    mode = args.settle
+    reason, evidence = settle_reason(args, result)
+    report = settle_report(mode, reason=reason)
+    ai = normalize_actor(args.ai) if args.ai is not None else None
+    stem = f'finish-{args.change_set_id[4:12]}-settle'
+    keys = {}
+    applied_earlier = approved_requests(project, args, stem, False)  # parts approved after an earlier stop
+    if applied_earlier:
+        with project_access(project, mode='read') as root:
+            query, _ = check_documents(read_snapshot(root))
+        keys.update({nid: node.get('key') for nid, node in query.nodes.items()})
+    for done in applied_earlier:
+        try:
+            operations = load_object(Path(done['proposal'])).get('operations') or []
+        except (CLIError, OSError, ValueError, AttributeError):
+            operations = []
+        moves = [(op['nodeId'], op['toLifecycle']) for op in operations if op.get('action') == 'transition_node']
+        info = {'nodeIds': [nid for nid, _ in moves], 'route': None}
+        to = moves[0][1] if moves else None
+        report['parts'].append(_settle_part_row(done, info, keys, to))
+        report['applied'] += [{'nodeId': nid, 'key': keys.get(nid), 'to': target, 'changeSetId': done['changeSetId']}
+                              for nid, target in moves]
+    candidates = []
+    for item in (result.get('drafts') or {}).get('items', ()):
+        keys[item['nodeId']] = item.get('key')
+        state = item.get('state') or ''
+        if state.startswith('estimate'):
+            report['skipped'].append({'nodeId': item['nodeId'], 'key': item.get('key'), 'code': 'ESTIMATE_NOT_DRAFT',
+                                      'message': 'answer its open x-inferred questions first (inspan open-items '
+                                                 '--category estimates)'})
+        elif state == 'held':
+            report['skipped'].append({'nodeId': item['nodeId'], 'key': item.get('key'), 'code': 'DRAFT_HELD',
+                                      'message': 'held on purpose (x-draftHold): settle it when the hold ends'})
+        else:
+            candidates.append(item['nodeId'])
+    promoted = _settle_parts(project, args, report, stem, candidates, 'review', reason, evidence, ai, keys)
+    if mode == 'approve':
+        nodes = {op['targetId'] for op in change['operations'] if op.get('entity') == 'node'}
+        nodes.update(token.get('coverage', {}).get('nodeIds', ()))
+        with project_access(project, mode='read') as root:
+            query, _ = check_documents(read_snapshot(root))
+        review = [nid for nid in sorted(nodes) if (query.nodes.get(nid) or {}).get('lifecycle') == 'review']
+        keys.update({nid: query.nodes[nid].get('key') for nid in review})
+        _settle_parts(project, args, report, stem, list(dict.fromkeys(promoted + review)), 'approved', reason,
+                      evidence, ai, keys)
+    applied = report['applied']
+    left = report['pending'] or report['refused'] or report['skipped']
+    report['status'] = ('settled' if applied and not left else 'partial' if applied else
+                        'pending' if report['pending'] else 'refused' if report['refused'] else
+                        'skipped' if report['skipped'] else 'nothing')
+    return report
+
+
+def _settle_part_row(submitted, part, keys, to=None):
+    ids = (part or {}).get('nodeIds') or []
+    return {'to': to, 'nodeIds': ids, 'keys': [keys.get(nid) or nid for nid in ids],
+            'route': (part or {}).get('route'), 'status': submitted['status'],
+            'changeSetId': submitted['changeSetId'], 'proposal': submitted['proposal'],
+            **({'approvedBy': submitted['change']['approval']['approvedBy']}
+               if (submitted['change'].get('approval') or {}).get('approvedBy') else {})}
+
+
+def _settle_parts(project, args, report, stem, node_ids, to, reason, evidence, ai, keys):
+    """Settle `node_ids` to `to` part by part (settle_part groups identical approval routes); the IDs applied."""
+    from ..core.draft_settle import DraftSettleError, settle_part
+    need = 'review' if to == 'approved' else 'draft'
+    handled, applied = set(), []
+    for _ in range(SETTLE_PARTS_MOST):
+        with project_access(project, mode='read') as root:
+            query, _ = check_documents(read_snapshot(root))
+        items = [{'nodeId': nid, 'revision': query.nodes[nid]['revision'], 'action': 'promote',
+                  'reason': reason[:2000]}
+                 for nid in node_ids if nid not in handled and (query.nodes.get(nid) or {}).get('lifecycle') == need]
+        if not items:
+            break
+        try:
+            part = settle_part(project, {'settle': items, 'to': to}, ai=ai)
+        except (DraftSettleError, *HANDLED_ERRORS) as exc:
+            code = getattr(exc, 'code', 'INVALID_INPUT')
+            report['refused'].extend({'nodeId': item['nodeId'], 'key': keys.get(item['nodeId']), 'to': to,
+                                      'code': code, 'message': str(exc)} for item in items)
+            break
+        for row in part['refused'] + part['dropped']:
+            handled.add(row['nodeId'])
+            report['refused'].append({**row, 'key': keys.get(row['nodeId']), 'to': to})
+        for row in part['excluded']:
+            handled.add(row['nodeId'])
+            report['pending'].append({'nodeId': row['nodeId'], 'key': keys.get(row['nodeId']), 'to': to,
+                                      'code': row['code'], 'line': 'a prepared request elsewhere already changes it: '
+                                      'inspan pending lists it'})
+        if part['status'] == 'refused':
+            continue
+        if part['status'] != 'written':
+            break
+        info = part['part']
+        handled.update(info['nodeIds'])
+        decide = {'decidedBy': ai} if info['route'] == 'ai' and ai is not None else None
+        words = SimpleNamespace(**{**vars(args), 'reason': reason if decide else None})
+        try:
+            submitted = submit(project, words, part['proposal'], stem, False, decide=decide, evidence=evidence)
+        except HANDLED_ERRORS as exc:
+            report['refused'].extend({'nodeId': nid, 'key': keys.get(nid), 'to': to,
+                                      'code': getattr(exc, 'code', None) or 'INVALID_INPUT', 'message': str(exc)}
+                                     for nid in info['nodeIds'])
+            continue
+        row = _settle_part_row(submitted, info, keys, to)
+        report['parts'].append(row)
+        if submitted['exit'] == 0:
+            applied += info['nodeIds']
+            report['applied'] += [{'nodeId': nid, 'key': keys.get(nid), 'to': to,
+                                   'changeSetId': submitted['changeSetId']} for nid in info['nodeIds']]
+        elif submitted['exit'] == CHANGE_APPROVAL:
+            change = submitted['change']
+            line = (change.get('next') or [None])[0]
+            report['pending'] += [{'nodeId': nid, 'key': keys.get(nid), 'to': to, 'code': 'APPROVAL_REQUIRED',
+                                   'changeSetId': submitted['changeSetId'], 'line': line,
+                                   **({'aiDecidable': True} if change.get('aiDecidable') else {})}
+                                  for nid in info['nodeIds']]
+        else:
+            errors = (submitted['change'].get('validation') or {}).get('errors') or []
+            report['refused'] += [{'nodeId': nid, 'key': keys.get(nid), 'to': to, 'code': submitted['status'],
+                                   'message': '; '.join(map(str, errors)) or submitted['status']}
+                                  for nid in info['nodeIds']]
+    return applied
+
+
+def settle_lines(settle):
+    """The text lines of `settle`: the mode and status, each applied part, each Node waiting, refused or skipped."""
+    if not settle:
+        return []
+    lines = [f"settle ({settle['mode']}: {' -> '.join(['draft', *settle['to']])}): {settle['status']}"
+             + (f": {settle['why']}" if settle.get('why') else '')]
+    for part in settle['parts']:
+        if part['status'] == 'applied':
+            lines.append(f"  applied {part['changeSetId']}: {', '.join(part['keys'])} -> {part['to']}"
+                         + (f" (approved by {part['approvedBy']})" if part.get('approvedBy') else ''))
+    for item in settle['pending']:
+        lines.append(f"  [for the person] {item.get('key') or item['nodeId']} -> {item['to']} waits for approval"
+                     + (f": {item['line']}" if item.get('line') else ''))
+    for name in ('refused', 'skipped'):
+        for item in settle[name]:
+            lines.append(f"  {name} {item.get('key') or item['nodeId']}: {item['code']}: {item.get('message', '')}")
+    return lines
+
+
 # --- what a driver branches on ------------------------------------------------------------------------------------
 
 # Every reason a finish or fix result is not done, in this order (`blockedOn`; [] when done).
@@ -2221,7 +2444,7 @@ def run(args):
     recording = args.ran is not None
     edges_given = bool(args.confirm_edge or args.reject_edge)
     # The Edge flags go on either call; on --ran the AI decision words go with them (the Edges' decision).
-    with_ran = recording and edges_given and args.ai is not None
+    with_ran = recording and ((edges_given and args.ai is not None) or bool(args.settle))
     first = [flag for flag, given in (("--bind", args.bind), ("--file", args.files),
                                       ("--include-change", args.include_changes),
                                       ("--confirm-edge", args.confirm_edge and not recording),
@@ -2232,17 +2455,21 @@ def run(args):
     second = [flag for flag, given in (("--output", args.output), ("--passed", args.passed is not None),
                                        ("--failed", args.failed is not None), ("--skipped", args.skipped is not None),
                                        ("--test-file", args.test_files), ("--node", args.nodes),
-                                       ("--failed-test", args.failed_tests),
+                                       ("--failed-test", args.failed_tests), ("--settle", args.settle),
                                        ("-- TEST_COMMAND", args.argv)) if given]
     if recording and first:
         raise CLIError("INVALID_INPUT", f"{', '.join(first)} belong to the first call, before the tests"
-                       + ("; --ai, --reason and --evidence go with --ran only beside --confirm-edge or --reject-edge "
-                          "(the Edges' AI decision)" if {'--ai', '--reason', '--evidence'} & set(first) else ''))
+                       + ("; --ai, --reason and --evidence go with --ran only beside --confirm-edge, --reject-edge "
+                          "(the Edges' AI decision) or --settle (the settlement's)"
+                          if {'--ai', '--reason', '--evidence'} & set(first) else ''))
     if not recording and second:
         raise CLIError("INVALID_INPUT", f"{', '.join(second)} go with --ran, after the tests")
     if args.review and first:
         raise CLIError("INVALID_INPUT", "--review comes after the tests: give it with --ran, or alone")
-    loop_reason_refused(project, args)
+    if recording and args.settle:
+        settle_words(project, args)  # before anything is written; its --reason is the settlement's
+    else:
+        loop_reason_refused(project, args)
     lone_actor = bool(args.actor and not args.review)  # harmless: noted, not refused
     change = _committed(project, args.change_set_id, args.project)
     result = {'kind': 'finish_result', 'changeSetId': args.change_set_id, 'stage': None, 'status': None,
@@ -2290,6 +2517,22 @@ def run(args):
         result['notes'].append(f"the run is recorded as {run_record['outcome']}: fix the code and run both calls again")
     elif recording and run_record is None and args.ran != 0:
         result['notes'].append(f"the tests exited {args.ran}: fix the code and run both calls again")
+    if recording and args.settle:
+        if done:
+            result['settle'] = _settle(project, args, change, token, result)
+            if result['settle']['applied']:
+                # Read the gate again after the lifecycle-only apply: a promotion among draft, review and approved
+                # keeps the observations, reviews and coverage current, so the work stays done.
+                for key in ('drafts', 'unedited', 'decisionsReport'):
+                    result.pop(key, None)
+                result.update(_gate(project, args, change, token))
+                done = (result['check']['status'] == 'complete' and result['scopeGate']['status'] == 'passed'
+                        and not any(item['owner'] == 'ai' for item in result['left']) and ran_ok)
+                result['status'] = 'done' if done else 'open'
+        else:
+            result['settle'] = settle_report(args.settle, status='not_run', why='this finish is not done: nothing '
+                                             'was settled; fix what is left, then run the --ran call again with '
+                                             '--settle')
     note = elsewhere_note(result)
     if note:
         result['notes'].append(note)
@@ -2448,6 +2691,7 @@ def finish_text(result):
         lines.append("done: nothing is left for you in this change's scope"
                      + (f'; hand the {person} item(s) marked [for the person] to the person' if person else ''))
     lines += [f"note: {note}" for note in result['notes']]
+    lines += settle_lines(result.get('settle'))
     if result.get('drafts'):
         lines.append(result['drafts']['line'])
     lines += next_lines(result)

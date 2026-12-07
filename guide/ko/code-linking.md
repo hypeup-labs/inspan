@@ -70,6 +70,12 @@ flowchart TD
 3. 후보가 여럿이면 `--bind PATH=KEY`로 연결을 지정합니다. 승인이 필요한 연결은 먼저 결정해야 합니다.
 4. 첫 호출이 `observed`로 끝나면 AI가 자기 셸에서 테스트를 실행합니다.
 5. 두 번째 호출에 `--ran`과 실제 출력·명령을 전달합니다. Core는 실행 결과를 기록하고 인계 조건을 확인합니다.
+   `--settle promote`(AI 결정 모드면 `--ai NAME`도)를 더하면 그 호출이 `done`으로 끝난 뒤 이 작업이 만들거나 다시 연 draft를
+   같은 호출에서 review로 올립니다. `--settle approve`는 approved까지 올립니다.
+
+```bash
+node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL_ID --ran $? --output design/test.out --settle promote --ai ai:NAME -- node --test tests/
+```
 
 **Core가 테스트를 실행하는 것은 아닙니다.** 실제 종료 코드와 출력이 필요합니다.
 정확한 호출 예시는 [구현 작업 흐름](https://github.com/hypeup-labs/inspan/blob/main/docs/implementation-workflow.md)에 있습니다.
@@ -143,8 +149,11 @@ inspan open-items --fail-on merge
 루프 범주는 `code,implementation,coverage,tests,edits,lag,docs`이며 머지 게이트는 `questions,conflicts,deferred,rules,drafts`를 더합니다.
 
 drafts는 기한 초과나 유효하지 않은 정리 상태만 실패로 셉니다. 새 초안과 유효한 보류도 목록에는 나오지만 실패시키지는 않습니다.
-`finish`는 draft 작업을 안내하면서도 Node를 승격하거나 이 작업의 구현 게이트를 실패시키지 않을 수 있습니다.
-이 작업은 [draft 정리 절차](scan-workflow.md)로 처리합니다.
+`finish`는 draft 작업을 안내하지만 이 작업의 구현 게이트를 실패시키지는 않습니다. `--ran` 호출의 `--settle promote`는
+그 작업을 같은 호출에서 프로젝트의 승인 정책대로 승격합니다. AI 결정 모드가 아니면 승인이 필요한 부분은 사람을 기다립니다.
+열린 질문이 있는 추정과 보류된 draft는 건너뛰고 알립니다. 보류·폐기·삭제는 [draft 정리 절차](scan-workflow.md)로 처리합니다.
+나중에 draft를 review나 approved로 정리해도 이 작업의 관찰·영향 검토·테스트 실행은 current로 남아 `finish`를 다시 요구하지 않습니다.
+Node를 폐기(`deprecate`)하면 다시 요구합니다.
 
 테스트 실행 기록이 없으면 테스트를 확인하지 않은 상태일 수 있으며 통과했다는 뜻은 아닙니다.
 확인하지 못한 범주가 있으면 게이트는 `draft`일 수 있습니다. **종료 코드 0만으로 모든 범주를 검사했다고 판단하지 않습니다.**

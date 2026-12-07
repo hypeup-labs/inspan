@@ -1121,7 +1121,10 @@ def _existing_effect(project, op, paths, snapshot, effects):
             data = transition_node(before, transition['from'], transition['to'])
         except LifecycleError as exc:
             raise ApplyError('INVALID_TRANSITION', str(exc)) from exc
-        effects.seeds.append((target, analysis.node_change(target, 'lifecycle')))
+        # A transition among draft, review and approved changes no design: it seeds nothing (lifecycle_only).
+        seed = analysis.lifecycle_change(target, transition['from'], transition['to'])
+        if seed is not False:
+            effects.seeds.append((target, seed))
         if weakens_rule(kind, before, data):
             effects.risk('weakens_rule', op)
         effects.important_change(op, kind, before, data)

@@ -101,9 +101,17 @@ title·summary·content의 최종 JSON 값이 실제로 달라지면 review/appr
 상태를 해제하지 않지만 update이므로 revision은 증가한다. draft는 draft,
 deprecated는 deprecated를 유지하므로 내용 수정만으로 폐기된 설계를 다시 활성화하지 않는다.
 
-명시적 전환과 자동 초안 복귀는 Node 전체에 영향을 주므로 content watchPaths에 한정하지 않고
-확정 의존 관계의 검토 후보를 계산한다. suggested/related_to는 전파에서 제외하며
+`deprecated`로 가거나 거기서 나오는 명시적 전환과 자동 초안 복귀(설계 필드 변경)는 Node 전체에 영향을 주므로 content
+watchPaths에 한정하지 않고 확정 의존 관계의 검토 후보를 계산한다. draft·review·approved 사이의 명시적 전환은 설계를 바꾸지
+않아 후보를 만들지 않고 `impactAnalysis.notPropagated`에 `{nodeId, reason: lifecycle_only}`로 남는다. 그런 전환만 한 ChangeSet은
+코드를 빚지지 않아 `change`·`apply`의 `next`에 `inspan finish`가 없다. suggested/related_to는 전파에서 제외하며
 연결된 Node의 내용이나 lifecycle을 자동 변경하지 않는다.
+
+관찰·영향 검토·내용 검토·공유 테스트 범위의 신선도는 Node 전체 해시가 아니라 설계 지문(`node_lifecycle.design_fingerprint`:
+`revision`·`lifecycle`·최상위 `content.x-*` 키를 뺀 Node, `deprecated`이면 그 표시를 더함)을 비교한다. 그래서 draft·review·approved
+사이 전환은 그 기록을 낡게 하지 않고, `deprecated`로 가거나 거기서 나오는 전환은 낡게 한다. 지문 필드가 없는 기록은 예전처럼
+revision·Node 해시로 비교한다([관찰](artifacts.md#파일-관찰-api와-cli), [영향 검토](impact-review.md),
+[공유 실행](code-linking.md#여러-changeset을-확인한-실행)).
 
 `lifecycleChanges`는 `nodeId`, `from`, `to`, `fromRevision`, `toRevision`, `reason`을 포함한다.
 사유는 `explicit_transition`, `content_changed`, 보정 복원의 `rollback_restore`다. 요청 해시에 포함하고 적용 직전
@@ -341,6 +349,9 @@ Autonomous는 영향 레이어와 별도 위험 정책 내에서 상태 전환�
 source를 검토 후보로 만든다. suggested 관계 추가는 후보를 만들지 않는다("suggested Edge는 전파 근거가 아니다",
 제거 규칙과 같다). `watchPaths` 밖의 초안 필드 추가처럼 영향 후보가 없으면
 자동 처리한다. `/content/x-*` 주석 키만 바꾼 편집도 후보를 만들지 않는다([주석 키](proposal-compiler.md#json-patch-지원-범위)).
+draft·review·approved 사이의 명시적 전이도 설계를 바꾸지 않아 seed 없이 `notPropagated`에 `lifecycle_only`로 남고 후보를 만들지 않는다.
+`deprecated`로 가거나 거기서 나오는 전이는 Node 전체를 seed로 삼는다(`impact_paths.ImpactAnalysis.lifecycle_change`). 그래서 전이만 한
+요청에는 영향 레이어의 승인 모드가 붙지 않는다.
 그런 편집은 `review`·`approved` Node를 `draft`로 되돌리지도 않는다(`node_lifecycle.revise_node`). 설계 필드가
 그대로라 승인 상태도 그대로이고, 상태 변경이 없으니 Node 전체 seed도 없다. 편집 자체는 초안이 아닌 Node의 수정이라 Balanced에서
 `non_draft_node`로 계속 승인을 받는다.

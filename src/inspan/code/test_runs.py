@@ -21,6 +21,8 @@ from ..core.apply_engine import check_documents
 from ..core.artifact_observation import ArtifactObservationError, observation_records, observation_status
 from ..core.resources import SCHEMA_VERSION, bundled_validator, schema_messages
 from ..core.history import HistoryQuery
+from ..core.impact_paths import lifecycle_only_operation
+from ..core.node_lifecycle import design_fingerprint
 from ..core.model_store import (atomic_write, decode_json, document_hash, encode_json, project_access, read_snapshot,
                                 safe_path, time_order)
 from ..core.record_order import ordered, recorded_at
@@ -58,11 +60,32 @@ def _instant(value):
     return datetime.fromisoformat(text)
 
 
+def _coverage_documents(root, change_set_ids):
+    documents = {path: decode_json(raw) for path, raw in read_snapshot(root).items()}
+    return {path: value for path, value in documents.items()
+            if not path.startswith('changes/') or value.get('id') in change_set_ids}
+
+
 def _coverage_design_hash(root, change_set_ids):
     """Conservative canonical-design fingerprint; runtime evidence never changes it."""
-    documents = {path: decode_json(raw) for path, raw in read_snapshot(root).items()}
-    return document_hash({path: value for path, value in documents.items()
-                          if not path.startswith('changes/') or value.get('id') in change_set_ids})
+    return document_hash(_coverage_documents(root, change_set_ids))
+
+
+def _coverage_design_fingerprint(root, change_set_ids):
+    """_coverage_design_hash with every live Node read as its node_lifecycle.design_fingerprint: a transition among
+    draft, review and approved, or an edit of `content.x-*` keys only, leaves it unchanged."""
+    documents = _coverage_documents(root, change_set_ids)
+    return document_hash({path: design_fingerprint(value) if path.startswith('model/nodes/') else value
+                          for path, value in documents.items()})
+
+
+def _settled_only(operations):
+    """The IDs of the Nodes whose every operation in `operations` is a transition among draft, review and approved."""
+    settled, other = set(), set()
+    for op in operations:
+        if op.get('entity') == 'node':
+            (settled if lifecycle_only_operation(op) else other).add(op['targetId'])
+    return settled - other
 
 
 def prepare_test_coverage(root, query, change_set_ids, observations, extra=()):
@@ -77,9 +100,10 @@ def prepare_test_coverage(root, query, change_set_ids, observations, extra=()):
         trace = HistoryQuery(root).trace(change_id)
         if trace['executionStatus'] != 'committed':
             raise TestRunError('INVALID_TEST_RUN', f'ChangeSet is not committed: {change_id}')
+        settled = _settled_only(trace['changeSet']['operations'])
         nodes.update(op['targetId'] for op in trace['changeSet']['operations']
                      if op.get('entity') == 'node' and op.get('action') != 'delete'
-                     and op['targetId'] in query.nodes)
+                     and op['targetId'] in query.nodes and op['targetId'] not in settled)
     if not nodes:
         raise TestRunError('INVALID_TEST_RUN', 'shared test coverage needs live changed Nodes')
     node_ids, artifact_ids = run_targets(query, None, sorted(nodes))
@@ -94,13 +118,21 @@ def prepare_test_coverage(root, query, change_set_ids, observations, extra=()):
     if not observations_fresh(root, query, frozen):
         raise TestRunError('STALE_OBSERVATION', 'shared test coverage needs current source and test observations')
     return {'changeSetIds': ids, 'nodeIds': node_ids, 'artifactIds': artifact_ids,
-            'observations': deepcopy(frozen), 'designHash': _coverage_design_hash(root, ids)}
+            'observations': deepcopy(frozen), 'designHash': _coverage_design_hash(root, ids),
+            'designFingerprint': _coverage_design_fingerprint(root, ids)}
+
+
+def _design_unchanged(root, coverage):
+    """Whether the design a coverage froze is today's: by `designFingerprint` when the coverage has one (a transition
+    among draft, review and approved, or an annotation-only edit, keeps it), else by the whole `designHash`."""
+    if 'designFingerprint' in coverage:
+        return _coverage_design_fingerprint(root, coverage['changeSetIds']) == coverage['designFingerprint']
+    return _coverage_design_hash(root, coverage['changeSetIds']) == coverage['designHash']
 
 
 def coverage_fresh(root, query, coverage):
     """Frozen model/bindings and all source/test observations still describe this execution's inputs."""
-    return (_coverage_design_hash(root, coverage['changeSetIds']) == coverage['designHash']
-            and observations_fresh(root, query, coverage['observations']))
+    return _design_unchanged(root, coverage) and observations_fresh(root, query, coverage['observations'])
 
 
 def _check_coverage(root, query, run):
@@ -124,6 +156,10 @@ def _check_coverage(root, query, run):
             raise TestRunError('INVALID_TEST_RUN', 'shared coverage must be observed before the run starts')
     expected = prepare_test_coverage(root, query, coverage['changeSetIds'], coverage['observations'],
                                      extra=coverage['nodeIds'])
+    if 'designFingerprint' in coverage:  # the design is compared by its fingerprint (coverage_fresh) only
+        expected['designHash'] = coverage['designHash']
+    else:
+        expected.pop('designFingerprint')
     if expected != coverage:
         raise TestRunError('INVALID_TEST_RUN', 'shared coverage omits a changed Node, binding or observed file')
     if not run.get('summary') or run['summary']['skipped']:

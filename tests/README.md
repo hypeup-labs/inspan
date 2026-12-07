@@ -630,7 +630,16 @@ fixture의 자동 판단·가상 승인은 실제 LLM 판단과 사람의 승인
 
 [test_finish_shared_runs.py](test_finish_shared_runs.py)는 `--include-change`로 실행 전에 범위를 정한 여러 변경이 실제 한 번의 테스트 기록을
 함께 읽는지 검사한다. 소스·테스트·설계·binding·관찰의 변경, 빠진 테스트 연결, 사후 범위 확장, 재시도와 실패 기록을 검증한다.
-단일 ChangeSet과 기존 기록의 읽기 경로도 유지한다.
+draft·review·approved 사이 전이는 준비한 범위를 그대로 두고 `deprecated` 전이는 무효로 하는지, `designFingerprint` 없는 기존 범위는
+전체 `designHash`로 비교하는지, `finish`가 done으로 끝난 뒤 AI 결정 모드로 초안을 정리해도 관찰·실행·open-items가 그대로이고 `next`에
+`inspan finish`가 없는지(`SettleAfterFinishTests`, 상태 전이만 한 `apply` 텍스트도)를 본다. 단일 ChangeSet과 기존 기록의 읽기 경로도 유지한다.
+관찰·영향 검토의 설계 지문(상태 전이·주석 편집에 그대로, 지문 없는 기존 기록은 예전 비교)은 test_artifact_observation이,
+AI가 처음부터 닫아 기록한 자기 추론(`proposal:<proposalId>#<opId>`, AI decider만)과 AI decider의 `INFERRED_UNMARKED`가 주는 붙여 넣을
+예시(실제 proposalId·opId·만드는 Node의 `n_` ID, 채우면 컴파일됨. person decider 메시지는 그대로)는 test_inferred_record가 고정한다.
+[test_finish_settle.py](test_finish_settle.py)는 `finish --ran … --settle promote|approve`를 고정한다: AI 결정 모드의 `--ai` 결정으로 같은 호출에서
+review·approved까지 적용(이유는 테스트 실행에서, `--reason`·`--evidence`로 바꿈), 텍스트·JSON의 `settle`, person decider에서 사람의 승인을 기다리고
+다시 실행해도 다시 준비하지 않으며 승인 뒤 적용, `--ai` 단어를 쓰기 전에 검사(`AI_DECIDES_OFF`, `--ai` 없음), `done`이 아니면 `not_run`,
+`--include-change` 집합의 승격과 추정 건너뜀, 그리고 정리 뒤 open-items에 코드·낡음·커버리지 항목이 없고 루프 게이트가 통과해 다시 finish할 필요가 없음.
 
 [test_finish.py](test_finish.py)는 `inspan finish`의 두 호출(두 호출 사이에 등록만 바뀐 파일은 같은 바이트로 다시 관찰하고 설계가 바뀌면
 `STALE_OBSERVATION`인지 포함)을, [test_finish_fix.py](test_finish_fix.py)는 가벼운 마무리 루프를 고정한다. test_finish는 AI 결정 모드에서

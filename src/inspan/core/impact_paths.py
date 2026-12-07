@@ -131,6 +131,20 @@ def annotation_only_operation(op):
                                       for patch in patches))
 
 
+def lifecycle_only_operation(op):
+    """Whether a recorded ChangeSet operation is a Node transition among draft, review and approved (neither side
+    `deprecated`): it changes no design, so like an annotation it seeds nothing (`lifecycle_only`) and owes no code
+    (implementation_check.design_targets)."""
+    transition = op.get('transition')
+    return (op.get('entity') == 'node' and op.get('action') == 'transition' and isinstance(transition, dict)
+            and 'deprecated' not in (transition.get('from'), transition.get('to')))
+
+
+def no_design_operation(op):
+    """annotation_only_operation or lifecycle_only_operation: a Node operation that changes no design."""
+    return annotation_only_operation(op) or lifecycle_only_operation(op)
+
+
 def propagates(edge):
     """An Edge version that is impact ground: confirmed and not related_to (suggested Edges never are)."""
     return edge is not None and edge.get('status') == 'confirmed' and edge.get('type') != 'related_to'
@@ -182,6 +196,14 @@ class ImpactAnalysis:
             return False
         self._seed(node_id, change, design)
         return design
+
+    def lifecycle_change(self, node_id, source, target):
+        """The seed of a Node transition: None (whole Node) for one to or from `deprecated`; False for one among
+        draft, review and approved, listed as `lifecycle_only`: it changes no design, so nothing propagates."""
+        if 'deprecated' not in (source, target):
+            self.skipped.append({'nodeId': node_id, 'reason': 'lifecycle_only'})
+            return False
+        return self.node_change(node_id, 'lifecycle')
 
     def relation_change(self, change, before, after):
         """Whether an Edge create/update/delete seeds its source: only when a version propagates.

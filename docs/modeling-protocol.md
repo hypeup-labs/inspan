@@ -177,5 +177,9 @@ Likewise, there is no `inspan plan` command or automatic Change Planning loop.
 A design value proposed with `basis: inferred` stays draft with an open `x-inferred` entry containing
 `guess`, `question` and `blocking`. An estimate is a reference, not a confirmed requirement. Send question
 answers through an `items` document and draft decisions through a separate `settle` document. Cite the
-skeleton slot and actual scan sources; an AI's inference is not the user's `user_explicit` statement.
+skeleton slot and actual scan sources; an AI's inference is not the user's `user_explicit` statement, and
+`basis` is never changed to get past a check. Under AI decision mode, an inference no person or verifiable
+source can confirm may be recorded already resolved: a new `x-inferred` entry with `status: resolved`,
+`resolution.decidedBy: ai:<name>` and the source `proposal:<proposalId>#<opId>` naming this request, plus its
+`aiDecisions` entry, so `inspan decisions` lists it. The basis stays `inferred`.
 See the [scan workflow contract](scan-workflow.md) for evidence, approval and settlement restrictions.

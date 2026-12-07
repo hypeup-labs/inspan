@@ -69,6 +69,13 @@ another supported source. An AI decision cannot cite an AI-authored interview an
 If the answer also changes the design body, include those edits in the template's `changes`.
 Recording an answer does not rewrite the body automatically.
 
+Under AI decision mode, an AI may conclude something that no person or verifiable source can confirm, for example
+in a project outside Git with only a ticket. It records that inference already resolved: the operation keeps
+`basis: inferred` and writes a new `x-inferred` entry with `status: resolved`, `resolution.decidedBy: ai:<name>` and
+the source `proposal:<proposalId>#<opId>` (this Proposal and one of its operations), plus an `aiDecisions` entry
+for that question. `inspan decisions` then lists it for the person. Changing `basis` to `user_explicit` to get
+past `INFERRED_UNMARKED` misstates where the design came from.
+
 ```bash
 inspan answers design/answers.json --ledger design/scan/ledger-3.json --index design/scan/index.json --inventory design/scan/inventory.json --out design/answers-1.proposal.json
 inspan change design/answers-1.proposal.json --inventory design/scan/inventory.json --index design/scan/index.json
@@ -128,6 +135,11 @@ Do not combine `items` and `settle` in one file. Merging Nodes requires a separa
 inspan answers design/settle.json --out design/settle-1.proposal.json
 inspan change design/settle-1.proposal.json
 ```
+
+Drafts a task made or reopened can instead be promoted by the task's own second `finish` call with
+`--settle promote` (or `--settle approve`), after the tests pass. A promotion among draft, review and approved does
+not change the design, so it leaves file observations, impact reviews and test runs current and needs no second
+`finish`; a deprecation counts as a design change.
 
 The result's `part` describes the current Proposal's targets and operation count. `remaining` counts work left,
 `separate` lists decisions split by approval requirements, and `refused` lists decisions that cannot proceed.

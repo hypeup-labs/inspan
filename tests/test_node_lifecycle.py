@@ -73,9 +73,15 @@ class LifecycleCompilerTests(LifecycleCase):
         self.assertEqual(change['trigger']['targetId'], node['id'])
         self.assertEqual(change['approval']['status'], 'pending')
         self.assertEqual(change['validation']['status'], 'unverified')
-        self.assertIn('n_ux_005', {item['nodeId'] for item in change['impacts']})
+        # A transition among draft, review and approved changes no design: it seeds no impact (lifecycle_only).
+        self.assertEqual(change['impacts'], [])
         self.assertEqual(proposal, original)
         self.assertEqual(self.snapshot(), before)
+        prepared = prepare_apply(self.project, change)
+        self.assertIn({'nodeId': node['id'], 'reason': 'lifecycle_only'},
+                      prepared['impactAnalysis']['notPropagated'])
+        deprecate = self.compile(self.proposal_for('deprecated'))
+        self.assertIn('n_ux_005', {item['nodeId'] for item in deprecate['impacts']})
 
     def test_invalid_jumps_and_same_state_are_rejected_before_execution(self):
         for source, target in (
@@ -189,13 +195,16 @@ class LifecycleApplyTests(LifecycleCase):
                 self.assertEqual(self.read(self.node_path)['lifecycle'], 'approved')
 
     def test_impacted_layer_override_and_explicit_denial_still_apply_in_autonomous(self):
+        # A deprecation propagates to the dependents (a transition among draft, review and approved does not).
         self.policy('autonomous', layerModes={'L3': 'strict'})
-        prepared = self.prepare_proposal(self.proposal_for('draft'))
+        prepared = self.prepare_proposal(self.proposal_for('deprecated'))
         self.assertIn('n_ux_005', prepared['approvalRequirement']['nodeIds'])
         self.assertEqual(prepared['approvalRequirement']['effectiveMode'], 'strict')
         self.expect_error('APPROVAL_REQUIRED', apply_changeset, self.project, prepared)
+        settled = self.prepare_proposal(self.proposal_for('draft'))
+        self.assertNotIn('n_ux_005', settled['approvalRequirement']['nodeIds'])
         self.autonomous()
-        prepared = self.prepare_proposal(self.proposal_for('draft'))
+        prepared = self.prepare_proposal(self.proposal_for('deprecated'))
         self.assertFalse(prepared['approvalRequirement']['required'])
         self.expect_error('APPROVAL_REJECTED', apply_changeset, self.project, prepared,
                           {'status': 'rejected', 'requestHash': prepared['requestHash']})

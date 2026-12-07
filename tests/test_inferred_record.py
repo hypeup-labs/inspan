@@ -1,6 +1,7 @@
 """Structured estimates are advisory only while draft; malformed notes never create standing."""
 import _paths  # noqa: F401
 from copy import deepcopy
+import json
 import unittest
 
 from inspan.core.inferred_record import (FIELD, MAX_ENTRIES, inferred_errors, open_inferred, question_changes,
@@ -139,6 +140,125 @@ class InferredCompilerJourney(LoopJourney):
         self.assert_refusal(self.proposal(edit), 'INFERRED_OPEN_REMOVED')
         edit['changes'] = [{'op': 'replace', 'path': '/content/' + FIELD + '/0', 'value': estimate(status='resolved', resolution={'text': 'Calendar days', 'sources': ['unsupported reference']})}]
         self.assert_refusal(self.proposal(edit), 'EVIDENCE_UNVERIFIABLE')
+
+    def test_an_ai_records_its_own_inference_resolved_under_the_ai_decider_only(self):
+        from test_ai_decides import turn_ai_decides
+        key = self.created(self.node('feature', 'L6', 'feature_specification', 'Refund',
+                                     description='Refund the order'))['tmp:feature']
+
+        def proposal(suffix, ref=None, decided='ai:test'):
+            value = self.proposal(suffix=suffix)
+            ref = ref or f'proposal:{value["proposalId"]}#op_infer'
+            entry = {'id': 'qi_window', 'status': 'resolved', 'blocking': False,
+                     'guess': 'The refund window is seven calendar days',
+                     'question': 'Is the refund window measured in calendar days?',
+                     'resolution': {'text': 'Seven calendar days, as the ticket implies', 'sources': [ref],
+                                    'decidedBy': decided}}
+            value['operations'] = [{'opId': 'op_infer', 'action': 'update_node', 'basis': 'inferred',
+                                    'reason': 'The ticket implies calendar days', 'nodeId': key,
+                                    'expectedRevision': 1,
+                                    'changes': [{'op': 'replace', 'path': '/content/description',
+                                                 'value': 'Refund within seven calendar days'},
+                                                {'op': 'add', 'path': '/content/' + FIELD, 'value': [entry]}]}]
+            value['aiDecisions'] = [{'kind': 'question', 'questionId': 'qi_window',
+                                     'nodeId': ModelQuery(self.store).get_node(key)['id'], 'decidedBy': 'ai:test',
+                                     'decision': 'Seven calendar days', 'reason': 'Only the ticket states the rule',
+                                     'evidence': [{'reference': 'ticket', 'description': 'says seven days'}]}]
+            return value
+
+        # A person decider: the request is no verifiable source (and aiDecisions needs the AI decider).
+        person = proposal('person', decided='person:Ada')
+        person.pop('aiDecisions')
+        with self.assertRaises(CompileError) as error:
+            compile_proposal(person, self.store)
+        self.assertEqual(error.exception.code, 'EVIDENCE_UNVERIFIABLE')
+        turn_ai_decides(self.store, 'on')
+        # Without its aiDecisions entry the resolution is refused, so `inspan decisions` lists every one.
+        value = proposal('unrecorded')
+        value.pop('aiDecisions')
+        with self.assertRaises(CompileError) as error:
+            compile_proposal(value, self.store)
+        self.assertEqual(error.exception.code, 'AI_DECISION_UNRECORDED')
+        for ref, code in (('proposal:prop_inferred_other#op_infer', 'EVIDENCE_UNVERIFIABLE'),
+                          (None, None)):
+            with self.subTest(ref=ref):
+                value = proposal('ai' if ref is None else 'mismatch', ref=ref)
+                if code:
+                    with self.assertRaises(CompileError) as error:
+                        compile_proposal(value, self.store)
+                    self.assertEqual(error.exception.code, code)
+                else:
+                    self.assertEqual(check_proposal(value, self.store)['errors'], [])
+                    plan, _ = compile_proposal(value, self.store)
+                    self.assertEqual(plan['operations'][0]['basis'], 'inferred')
+                    path = self.save('self-resolved.proposal.json', value)
+                    applied = json.loads(self.execute('change', path, '--format', 'json', '--ai-decide', 'ai:test',
+                                                      '--reason', 'The ticket implies calendar days',
+                                                      '--evidence', 'ticket', 'says seven days').stdout)
+                    self.assertEqual(applied['status'], 'applied', applied)
+                    feed = json.loads(self.execute('decisions', '--format', 'json').stdout)
+                    self.assertTrue(any(item['kind'] == 'question' and item['subject'].get('questionId') == 'qi_window'
+                                        for item in feed['items']), feed)
+        # An open question is still not closed by citing the request.
+        open_key = self.created(self.node('open', 'L6', 'feature_specification', 'Refund window',
+                                          description='Refund the order', **{FIELD: [estimate()]}),
+                                )['tmp:open']
+        answer = self.proposal(suffix='answer')
+        answer['operations'] = [{'opId': 'op_answer', 'action': 'update_node', 'basis': 'user_explicit',
+                                 'reason': 'Answer it', 'nodeId': open_key, 'expectedRevision': 1,
+                                 'changes': [{'op': 'replace', 'path': '/content/' + FIELD + '/0',
+                                              'value': estimate(status='resolved', resolution={
+                                                  'text': 'Calendar days', 'decidedBy': 'ai:test',
+                                                  'sources': [f'proposal:{answer["proposalId"]}#op_answer']})}]}]
+        with self.assertRaises(CompileError) as error:
+            compile_proposal(answer, self.store)
+        self.assertEqual(error.exception.code, 'EVIDENCE_UNVERIFIABLE')
+
+    def test_unmarked_under_the_ai_decider_carries_a_ready_to_paste_example(self):
+        from test_ai_decides import turn_ai_decides
+        op = self.node('feature', 'L6', 'feature_specification', 'Refund', description='Refund the order')
+        op['basis'] = 'inferred'
+        with self.assertRaises(CompileError) as person:
+            compile_proposal(self.proposal(op, suffix='person'), self.store)
+        self.assertEqual(person.exception.code, 'INFERRED_UNMARKED')
+        self.assertNotIn('example', person.exception.as_dict())  # the person decider's message stays as it is
+        self.assertNotIn('Ready to paste', str(person.exception))
+        turn_ai_decides(self.store, 'on')
+        value = self.proposal(op, suffix='example')
+        with self.assertRaises(CompileError) as error:
+            compile_proposal(value, self.store)
+        self.assertEqual(error.exception.code, 'INFERRED_UNMARKED')
+        example = error.exception.as_dict()['example']
+        entry, decision = example['xInferred'], example['aiDecision']
+        self.assertRegex(entry['id'], r'^qi_[A-Za-z0-9_-]+$')
+        self.assertEqual((entry['status'], entry['resolution']['sources'], entry['resolution']['decidedBy']),
+                         ('resolved', [f'proposal:prop_inferred_example#{op["opId"]}'], 'ai:<name>'))
+        # A created Node's ID is derived from the Proposal and operation, so the example names it already.
+        self.assertEqual((decision['kind'], decision['nodeId'], decision['questionId']),
+                         ('question', new_id('n', 'prop_inferred_example', op['opId']), entry['id']))
+        self.assertIn('Ready to paste', str(error.exception))
+        self.assertIn(json.dumps(entry, ensure_ascii=False), str(error.exception))
+        # Filled in, the pasted entries compile.
+        filled = json.loads(json.dumps(example).replace('ai:<name>', 'ai:test').replace(
+            '<what you inferred>', 'Refunds go back to the original card').replace(
+            '<what a person would have been asked>', 'Do refunds go back to the original card?').replace(
+            '<what you concluded>', 'The original card').replace('<why the evidence settles it>', 'The ticket says so').replace(
+            '<what you checked>', 'ticket').replace('<what it showed>', 'names the original card'))
+        op['node']['content']['x-inferred'] = [filled['xInferred']]
+        value['aiDecisions'] = [filled['aiDecision']]
+        plan, _ = compile_proposal(value, self.store)
+        self.assertEqual(plan['operations'][0]['basis'], 'inferred')
+        # An update names the change to append.
+        key = self.created(self.node('plain', 'L6', 'feature_specification', 'Plain', description='Plain'))['tmp:plain']
+        edit = {'opId': 'op_edit', 'action': 'update_node', 'basis': 'inferred', 'reason': 'Guess the rule',
+                'nodeId': key, 'expectedRevision': 1,
+                'changes': [{'op': 'replace', 'path': '/content/description', 'value': 'Guessed rule'}]}
+        with self.assertRaises(CompileError) as error:
+            compile_proposal(self.proposal(edit, suffix='edit'), self.store)
+        example = error.exception.as_dict()['example']
+        self.assertEqual(example['placement']['change'],
+                         {'op': 'add', 'path': '/content/x-inferred', 'value': [example['xInferred']]})
+        self.assertEqual(example['aiDecision']['nodeId'], ModelQuery(self.store).get_node(key)['id'])
 
     def test_nested_scan_answers_are_checked_for_every_write_shape(self):
         from test_ai_decides import turn_ai_decides

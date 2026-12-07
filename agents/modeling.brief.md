@@ -37,4 +37,4 @@ Every-turn form of `inspan agent show modeling`; it follows the common brief; ad
 - Label inference explicit, or mark a Proposal `ready` while it depends on an unanswered question.
 - Approve (but see `ai-decides`) or call `recover`; apply and edit code only when asked to change the app.
 
-Settle drafts you made/reopened after finish: `inspan answers` settle (common `drafts-settle`).
+Settle drafts you made/reopened: `--settle promote` on `finish --ran`, else `inspan answers` settle (common `drafts-settle`).

@@ -101,10 +101,18 @@ inspan impact-review record --change-set chg_REPLACE_WITH_ACTUAL_ID --node n_REP
 
 ## 기준과 검증 상태
 
-`basis`는 원래 완료 transaction, 대상 Node revision·내용 해시, 의존 문맥 해시다.
+`basis`는 원래 완료 transaction(`sourceTransactionId`), 대상 Node revision·내용 해시(`nodeRevision`·`nodeHash`), 의존 문맥
+해시(`contextHash`)와 선택 필드 `designContextHash`·`nodeDesignHash`다.
 문맥은 후보, 최초 변경 대상, 그 Edge의 현재 endpoint, 기록된 경로(`impactHops`가 있으면 후보의 hop closure, 없으면 후보의 `viaEdgeIds`),
-이들로부터 현재 확정 의존 관계를 따라 도달하는 Node·Edge를 포함한다. 정규화한
+이들로부터 현재 확정 의존 관계를 따라 도달하는 Node·Edge를 포함한다. `contextHash`는 정규화한
 JSON 해시에 revision도 포함한다. 공백 편집은 무관하며 revision 없는 내용 편집도 감지한다.
+`designContextHash`는 문맥의 Node 항목마다 revision·해시 대신 설계 지문(`node_lifecycle.design_fingerprint`: `revision`·`lifecycle`·
+최상위 `content.x-*` 키를 뺀 Node, `deprecated`이면 그 표시)을 넣은 해시이고, `nodeDesignHash`는 후보 Node의 설계 지문(없는 Node는 null)이다.
+새 기록은 두 필드를 늘 쓴다. `designContextHash`가 있는 기록은 `sourceTransactionId`와 이것만 비교하므로 draft·review·approved 사이
+전이(초안 정리)와 `x-*` 주석 키만 고친 편집은 검토를 `stale`로 만들지 않고, `deprecated`로 가거나 거기서 나오는 전이와 설계 필드·Edge
+변경은 만든다. 이 필드가 없는 기록은 basis 전체를 그대로 비교한다(`impact_review.basis_current`). 후속 ChangeSet 증거의 Node 대상은
+`designHash`(설계 지문)를 함께 두며, 있으면 Node의 설계 지문이 같은 동안 `follow_up_result_changed`가 아니다. 구현 확인의 내용 검토
+(`node_verification.content`)도 `nodeDesignHash`가 있으면 그것으로, 없으면 `nodeRevision`·`nodeHash`로 `reviewed`와 `outdated`를 가른다.
 
 제안 Edge를 확정만 하는 Edge 결정(`confirmation_only`: suggested·rejected → confirmed, endpoint·유형 그대로)은 Node 내용을 바꾸지 않아
 source의 의존자로 전파하지 않고, source 하나만 후보로 만든다([Compiler](proposal-compiler.md)). Edge가 전파하지 않던 동안의 target 변경은

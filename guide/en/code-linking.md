@@ -69,6 +69,12 @@ flowchart TD
 3. Resolve ambiguous candidates with `--bind PATH=KEY`. Connections requiring approval must be decided first.
 4. Once the result is `observed`, execute the actual tests in the host shell.
 5. Pass `--ran`, the real command, and its saved output to the second call. The Core records results and checks handoff conditions.
+   Add `--settle promote` (under AI decision mode with `--ai NAME`) to move the drafts this task made or reopened to review in the
+   same call once it ends `done`; `--settle approve` goes on to approved.
+
+```bash
+node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL_ID --ran $? --output design/test.out --settle promote --ai ai:NAME -- node --test tests/
+```
 
 The Core does not execute tests. [Getting started](getting-started.md) includes a shell example;
 [implementation workflow](https://github.com/hypeup-labs/inspan/blob/main/docs/implementation-workflow.md) covers evidence and error handling.
@@ -140,8 +146,12 @@ inspan open-items --fail-on merge
 
 The loop categories are `code,implementation,coverage,tests,edits,lag,docs`.
 The merge gate adds `questions,conflicts,deferred,rules,drafts`. The drafts category only fails for due or invalid
-settlement states; fresh drafts and valid holds remain listed without failing it. `finish` can report draft work
-without promoting the Nodes or failing this task's implementation gate. Use [draft settlement](scan-workflow.md) for that work.
+settlement states; fresh drafts and valid holds remain listed without failing it. `finish` reports draft work
+without failing this task's implementation gate. `--settle promote` on the `--ran` call promotes that work in the same call
+under the project's approval policy: without AI decision mode, a part that needs approval waits for the person. Estimates with
+open questions and held drafts are skipped and reported. Holds, deprecation and trash use [draft settlement](scan-workflow.md).
+Settling a draft to review or approved afterwards keeps this task's observations, impact reviews and test run
+current, so it does not ask for another `finish`; deprecating a Node does.
 
 A gate may be `draft` if a category could not be checked: **exit 0 alone does not prove complete checking**.
 No test-run records can mean tests were not checked, rather than that tests passed.

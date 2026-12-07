@@ -13,7 +13,7 @@ from test_finish import FinishFixture, OUTPUT
 from inspan.code import test_runs
 from inspan.code.test_runs import TestRunError, list_test_runs, record_test_run
 from inspan.cli.finish import _record_run
-from inspan.core.artifact_observation import observation_records, record_artifact_observation
+from inspan.core.artifact_observation import get_artifact_status, observation_records, record_artifact_observation
 from inspan.core.model_store import encode_json
 
 
@@ -134,14 +134,47 @@ class SharedFinishTests(FinishFixture):
         record_artifact_observation(self.store, artifact['artifactId'], outside=None)
         self.assertEqual(self.record(code=2)['error']['code'], 'STALE_OBSERVATION')
 
-    def test_lifecycle_change_after_preparation_invalidates_the_scope(self):
-        self.shared()
+    def transition(self, target, reason):
         path, request, _ = self.prepare({
-            'opId': 'op_review', 'action': 'transition_node', 'nodeId': self.related_node['id'],
-            'expectedRevision': 1, 'fromLifecycle': 'draft', 'toLifecycle': 'review',
-            'basis': 'user_explicit', 'reason': 'Reviewed design, before any further validation'})
+            'opId': 'op_transition', 'action': 'transition_node', 'nodeId': self.related_node['id'],
+            'expectedRevision': 1, 'fromLifecycle': 'draft', 'toLifecycle': target,
+            'basis': 'user_explicit', 'reason': reason})
         self.apply(path, request if request['approvalRequirement']['required'] else None)
+
+    def test_lifecycle_only_change_after_preparation_keeps_the_scope(self):
+        # A promotion among draft, review and approved changes no design: the frozen observations, the coverage
+        # and the recorded run stay current, so the run records and no second finish is needed.
+        self.shared()
+        self.transition('review', 'Reviewed design, before any further validation')
+        result = self.record()
+        self.assertEqual(result['status'], 'done', result)
+        for cid in (self.change_id, self.related_id):
+            [item] = list_test_runs(self.store, cid)['items']
+            self.assertEqual(item['freshness'], 'current')
+        self.assertIn('designFingerprint', item['record']['request']['coverage'])
+
+    def test_deprecation_after_preparation_invalidates_the_scope(self):
+        self.shared()
+        self.transition('deprecated', 'Retired before any further validation')
         self.assertEqual(self.record(code=2)['error']['code'], 'STALE_OBSERVATION')
+
+    def test_a_legacy_coverage_without_the_fingerprint_keeps_the_whole_design_hash(self):
+        self.shared()
+        self.record()
+        [item] = list_test_runs(self.store, self.change_id)['items']
+        coverage = dict(item['record']['request']['coverage'])
+        coverage.pop('designFingerprint')
+        root = self.store
+        from inspan.core.model_store import project_access, read_snapshot
+        from inspan.core.apply_engine import check_documents
+        with project_access(root, mode='read') as store:
+            query, _ = check_documents(read_snapshot(store))
+            self.assertTrue(test_runs.coverage_fresh(store, query, coverage))
+        self.transition('review', 'Reviewed design after the run')
+        with project_access(root, mode='read') as store:
+            query, _ = check_documents(read_snapshot(store))
+            self.assertFalse(test_runs.coverage_fresh(store, query, coverage))
+            self.assertTrue(test_runs.coverage_fresh(store, query, item['record']['request']['coverage']))
 
     def test_a_record_becomes_stale_when_source_changes_even_with_unchanged_test_code(self):
         self.shared()
@@ -203,3 +236,59 @@ class SharedFinishTests(FinishFixture):
         with self.assertRaisesRegex(TestRunError, 'observed before the run starts'):
             record_test_run(self.store, run)
         self.assertEqual(len(self.records()), 1)
+
+
+class SettleAfterFinishTests(FinishFixture):
+    """Settling the drafts after a finish that ended done keeps its observations, reviews and run current."""
+
+    def test_settling_after_finish_needs_no_second_finish(self):
+        from test_ai_decides import turn_ai_decides
+        self.finish('--bind', f'app.py={self.key}', '--bind', f'test_app.py={self.key}')
+        (self.directory / 'design' / 'test.out').write_text(OUTPUT)
+        self.assertEqual(self.record()['status'], 'done')
+        before = json.loads(self.execute('open-items', '--format', 'json').stdout)
+        turn_ai_decides(self.store, 'on')
+        node = json.loads(self.execute('get', self.key).stdout)
+        settle = self.directory / 'design' / 'settle.json'
+        settle.write_bytes(encode_json({'settle': [{'nodeId': self.node_id, 'revision': node['revision'],
+                                                    'action': 'promote', 'reason': 'The design matches the code'}],
+                                        'to': 'review'}))
+        part = self.directory / 'design' / 'settle.proposal.json'
+        self.execute('answers', settle, '--out', part, '--ai', 'ai:tester')
+        changed = json.loads(self.execute('change', part, '--format', 'json', '--ai-decide', 'ai:tester',
+                                          '--reason', 'The design matches the checked code',
+                                          '--evidence', 'app.py', 'implements the screen').stdout)
+        self.assertEqual(changed['status'], 'applied', changed)
+        self.assertEqual(changed['next'], [])  # no `inspan finish`: a lifecycle-only change owes no code
+        self.assertEqual(json.loads(self.execute('get', self.key).stdout)['lifecycle'], 'review')
+        after = json.loads(self.execute('open-items', '--format', 'json').stdout)
+        for name in ('code', 'implementation', 'coverage', 'tests', 'impact'):
+            with self.subTest(category=name):
+                self.assertEqual(after['categories'].get(name, {}).get('items', []),
+                                 before['categories'].get(name, {}).get('items', []))
+        [item] = list_test_runs(self.store, self.change_id)['items']
+        self.assertEqual(item['freshness'], 'current')
+        artifacts = json.loads(self.execute('artifacts').stdout)
+        self.assertEqual(len(artifacts), 2)
+        for artifact in artifacts:
+            status = get_artifact_status(self.store, artifact['id'])
+            self.assertEqual((status['state'], len(status['records'])), ('current', 1))
+
+    def test_a_lifecycle_only_change_asks_for_no_code(self):
+        path = self.directory / 'design' / 'review.proposal.json'
+        path.write_bytes(encode_json({
+            'schemaVersion': '0.0.1', 'kind': 'modeling_proposal', 'proposalId': 'prop_review_screen',
+            'status': 'ready', 'summary': 'Review the screen', 'questions': [],
+            'operations': [{'opId': 'op_review', 'action': 'transition_node', 'nodeId': self.node_id,
+                            'expectedRevision': 1, 'fromLifecycle': 'draft', 'toLifecycle': 'review',
+                            'basis': 'user_explicit', 'reason': 'The screen design is settled'}]}))
+        self.execute('change', path, code=4)
+        prepared = self.directory / 'design' / 'review.prepared.json'
+        request = json.loads(prepared.read_text())
+        approval = self.save('review.approval.json', {
+            'status': 'approved', 'requestHash': request['requestHash'],
+            'approvedBy': 'test-only-synthetic-human', 'approvedAt': '2026-11-12T12:00:00Z'})
+        text = self.execute('apply', prepared, '--approval', approval).stdout
+        self.assertIn('applied', text)
+        self.assertNotIn('write the code', text)
+        self.assertNotIn('inspan finish', text)

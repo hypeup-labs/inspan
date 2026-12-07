@@ -66,4 +66,4 @@ View changes), `reference-review` (moves, deletion, split/merge, erasure), `conf
 `candidate-decisions` (decision table), `follow-ups` (revision loop), `prepare` (what to read
 in a prepared request), `rollback-plan` (undo requests), `planning-handoff`.
 
-Settle drafts you made/reopened after finish: `inspan answers` settle (common `drafts-settle`).
+Settle drafts you made/reopened: `--settle promote` on `finish --ran`, else `inspan answers` settle (common `drafts-settle`).

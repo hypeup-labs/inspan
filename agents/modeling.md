@@ -516,7 +516,8 @@ per-file confirmation.
    file from before its marker do not count) and records the baseline. The original stays in Git
    history; commit only when asked.
 
-Hand-written process docs (status, handover, `CLAUDE.md`, a decisions log) stay hand-written. A doc-sync
+Hand-written process docs (status, handover, `CLAUDE.md`) stay hand-written; a decisions log the model
+covers is no longer updated (common rules, `generated-docs`). A doc-sync
 rule that tells sessions to edit a converted doc now reads: change the Nodes by Proposal, then
 `inspan render --doc PATH`.
 

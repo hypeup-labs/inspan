@@ -38,8 +38,9 @@ Compiler는 이를 `entity: node`, `action: transition`, `transition: {from, to}
 ChangeSet 연산으로 변환하며 현재 revision과 beforeHash를 포함한다.
 
 같은 상태로의 전환, draft에서 approved로의 생략, 현재 상태/revision 불일치,
-동일 Node에 대한 내용 수정과 상태 전환의 동시 제안을 거부한다. 상태 변경은 Node 전체에
-적용되므로 content watchPaths와 무관하게 확정 의존 관계의 검토 후보를 계산한다.
+동일 Node에 대한 내용 수정과 상태 전환의 동시 제안을 거부한다. `deprecated`로 가거나 거기서 나오는 전환은 Node 전체에
+적용되므로 content watchPaths와 무관하게 확정 의존 관계의 검토 후보를 계산한다. draft·review·approved 사이 전환은 설계를
+바꾸지 않아 후보를 만들지 않는다(`notPropagated`의 `lifecycle_only`).
 상태 전환만으로 의미 검증을 통과했다고 표시하지 않는다.
 
 내용 수정으로 title·summary·content가 실제로 달라지면 review/approved는 draft로 복귀한다.
@@ -154,7 +155,7 @@ changed` 후보로 넣는다. suggested·rejected·related_to 제거는 후보�
 
 **영향 설명.** `compileInfo.impactAnalysis`와 prepared 요청의 `impactAnalysis`는 같은 구조다. `status: computed`이므로
 빈 `impacts`는 "계산했고 없음"이다. `seeds`는 전파를 시작한 Node와 이유(`content` 경로, `lifecycle`, `delete`, `relation`의 Edge),
-`notPropagated`는 분석했지만 전파하지 않은 변경(`annotation_only`, `non_propagating_relation`, `confirmation_only`), `causes`는 후보마다 원인이다.
+`notPropagated`는 분석했지만 전파하지 않은 변경(`annotation_only`, `lifecycle_only`(draft·review·approved 사이 전이. `deprecated`로 가거나 거기서 나오는 전이는 `lifecycle` seed), `non_propagating_relation`, `confirmation_only`), `causes`는 후보마다 원인이다.
 `upstream_change`(시드 Node와 후보가 의존하는 첫 Edge의 ID·유형·방향 `outgoing`; 전체 경로는 `impactHops`),
 `relation_change`(이 요청이 후보에서 나가는 전파 Edge를 만들거나 바꾸거나 지움), `plan_listed`(계획에만 있고 Core가 다시 찾지 못함).
 

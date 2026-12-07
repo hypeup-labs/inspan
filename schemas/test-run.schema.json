@@ -362,6 +362,11 @@
         "designHash": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+        },
+        "designFingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
+          "$comment": "designHash with every live Node read as its design fingerprint (without revision, lifecycle and top-level content.x-* keys; deprecated marked). When present, freshness compares this instead of designHash."
         }
       }
     }

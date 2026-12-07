@@ -172,6 +172,13 @@ binding뿐)은 `reason` 없이 기록하고 기록의 `designChange.reason`에 �
 포함된다. 새 의존성은 감지하고 관계 없는 분기는 제외한다. 끊어진 옛 의존 관계를 재관찰 후에도
 현재 의무로 남겨 두지 않는다. suggested binding도 문맥에 포함하지만 관찰로 confirmed가 되지 않는다.
 
+기록의 `request.basis`는 `artifactRevision`·`artifactHash`·`contextHash`(문맥 항목의 revision·해시)와 선택 필드
+`designContextHash`를 둔다. `designContextHash`는 문맥의 Node 항목마다 revision·해시 대신 설계 지문
+(`node_lifecycle.design_fingerprint`: `revision`·`lifecycle`·최상위 `content.x-*` 키를 뺀 Node, `deprecated`이면 그 표시)을 넣은 해시다.
+이 필드가 있는 기록은 이것으로 `design_context_changed`를 판정하므로, draft·review·approved 사이 전이(초안 정리)와 `x-*` 주석 키만
+고친 편집은 관찰을 낡게 하지 않는다. `deprecated`로 가거나 거기서 나오는 전이, 설계 필드 수정, Edge 변경은 낡게 한다. 새 기록은
+항상 이 필드를 쓰고, 이 필드가 없는 기록은 `contextHash`로 판정한다(lifecycle 변경도 감지).
+
 | 상태 | 뜻 |
 | --- | --- |
 | unobserved | 파일을 읽었지만 저장된 관찰 없음 |

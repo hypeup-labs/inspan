@@ -352,7 +352,8 @@ EXPECTED = {
             ('3 model warnings about records this ChangeSet neither writes nor reviews not listed '
              '(inspan validate lists them)'),
         ],
-        'hash': '5b1b4ddd52aa30d516e0c623eaa7d3a2553b794ff68291229641e57b35afe38b',
+        # approved -> review changes no design: no impact candidates, notPropagated lifecycle_only.
+        'hash': '1acc1e78c3cf9a5764e36caca1d811188ef7f82c7ba54dcb15aac0cc16e69c4c',
         'modelWarnings': 2,
         'updates': [
             'model/nodes/n_feat_012.json',

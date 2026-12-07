@@ -136,8 +136,9 @@ Draft Nodes appear in the `drafts` category of `open-items`. Promoted, deprecate
 A validly held draft stays visible as `held` and does not fail the drafts gate.
 By default, an unsettled draft becomes due after more than 20 committed ChangeSets; due drafts fail the merge gate.
 
-`finish` reports drafts associated with the task as follow-up work. Use a `settle` input with `inspan answers` to prepare
-promotion, deprecation, trash, or hold operations. See [draft states and settlement](scan-workflow.md).
+`finish` reports drafts associated with the task as follow-up work; `--settle promote` on its `--ran` call promotes
+them in that call. Use a `settle` input with `inspan answers` to prepare deprecation, trash, or hold operations, or a
+promotion outside `finish`. See [draft states and settlement](scan-workflow.md).
 
 An Edge's `from` depends on its `to`. When the target rule changes, confirmed relationships identify dependent review candidates.
 `related_to` does not propagate impact; `watchPaths` narrows the first connection to relevant content paths.
