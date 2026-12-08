@@ -87,8 +87,9 @@ The decision is bound to `requestHash`; the Core checks it again immediately bef
 If the request or model changes after opening the panel, review again.
 
 A person can decide a request that breaks `content.x-important` values here.
-Requests marked for terminal approval, including skeleton changes and weakened approval policy, stay in the person's
-terminal when using a person approval. Under effective AI scope `all`, the host uses the CLI's AI decision route
+Requests marked for terminal approval (a weakened approval policy, a skeleton change, removing an open `owner: human`
+question or its owner without an answer, a change of the code-migration setting) stay in the person's terminal when
+using a person approval. Under effective AI scope `all`, the host uses the CLI's AI decision route
 instead of operating the person's GUI. Repair, erasure, and recovery also use their CLI procedures.
 
 Rejection records are retained. Use a new Proposal name to propose again.
@@ -161,9 +162,9 @@ Paths below are under `src/inspan/`.
 | Screen or behavior | Server file / API | Browser modules and checks |
 | --- | --- | --- |
 | Startup, security, routing | [gui/server.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/server.py), `App.routes`, `serve` | [api.mjs](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/static/api.mjs); token, read-only, busy responses |
-| Model reads and caches | [gui/api.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/api.py), `GuiContext` | `app.mjs`, `wiring.mjs`; freshness and payload shape |
+| Model reads and caches | [gui/api.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/api.py), `GuiContext` | [app.mjs](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/static/app.mjs), `wiring.mjs`; freshness and payload shape |
 | Connections, search, detail | [gui/focus.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/focus.py), `find.py`, `lens.py`, `reach.py`, `search.py` | `focus*.mjs`, `find.mjs`, `detail.mjs`; selection and list limits |
-| Pending decisions | [gui/pending.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/pending.py), [gui/approve.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/approve.py) | `pending-review.mjs`, `pending.mjs`; hashes and decision slots |
+| Pending decisions | [gui/pending.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/pending.py), [gui/approve.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/approve.py) | [pending-review.mjs](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/static/pending-review.mjs), `pending.mjs`; hashes and decision slots |
 | Deferred review | [gui/deferred.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/deferred.py), `accept_deferred`, `rollback_deferred` | `pending.mjs`; acceptance versus rollback preparation |
 | Relationship batches | [gui/review.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/review.py), [gui/sessions.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/sessions.py) | `review*.mjs`; stop at compile/prepare |
 | Overall flow and open items | [gui/overview.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/overview.py) | `overview.mjs`, `open-items.mjs`, `harness.mjs`; ownership and aggregates |
@@ -171,7 +172,7 @@ Paths below are under `src/inspan/`.
 | Exports | [gui/export.py](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/export.py) | `docs.mjs`; rendering and freshness |
 | Language, color, shared UI | [strings.ko.mjs](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/static/strings.ko.mjs), `strings.en.mjs`, [palette.json](https://github.com/hypeup-labs/inspan/blob/main/src/inspan/gui/palette.json) | `i18n.mjs`, `tokens.css`, `app.css`; matching language keys and contrast |
 
-The [architecture index](https://github.com/hypeup-labs/inspan/blob/main/docs/architecture.md) lists every browser module and its connections.
+The [architecture index](https://github.com/hypeup-labs/inspan/blob/main/docs/architecture.md#62-gui-패키지와-정적-파일) lists every browser module and its connections.
 
 ## Verification for GUI changes
 

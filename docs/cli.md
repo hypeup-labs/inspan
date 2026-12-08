@@ -40,12 +40,15 @@ inspan bulk scan ./docs --out catalog.json
 inspan bulk classify catalog.json --actor "user" --rule '**/*.jpg=exclude' --rule '**/*.md=reference' \
   --rule 'arc/**=design' --out catalog-2.json      # 규칙은 순서대로, 마지막 일치가 이긴다
 inspan bulk classify catalog-2.json --actor "user" --file f_<id> --as exclude --note "초안" --out catalog-3.json
+inspan bulk classify catalog-2.json --ai ai:NAME --note "분류 이유" --evidence arc/README.md "확인한 내용" --file f_<id> --as reference \
+  --project /path/to/app --out catalog-3.json   # AI 결정 모드의 AI 분류: --project·--note·--evidence 필수, --actor·--rules-from과 함께 못 씀, exclude는 유효한 aiScope all만(AI_NOT_DECIDABLE). 이 모드에서 --project를 준 사람의 --actor 분류는 대화형 터미널만
 inspan bulk status catalog-3.json                        # 미분류 파일과 개수. readyForIndexing
 inspan bulk index catalog-3.json --out index.json        # 설계·참고 텍스트를 제목 단위 구역으로 자른다(분류가 끝나야 한다)
 inspan bulk sections index.json --file arc/00_컨셉.md --leaf   # 구역 목록(본문 없음). --group sec_<id>는 그 아래 전부, --path '<glob>'는 경로가 맞는 파일
 inspan bulk section index.json sec_<id> --format markdown      # 구역 본문을 원본에서 다시 읽어 출력. 원본이 바뀌면 SOURCE_CHANGED
 
 inspan bulk ledger init index.json --project /path/to/app --out ledger.json   # 색인 하나·프로젝트 하나의 반영 장부
+inspan bulk ledger init index.json --project /path/to/app --no-skeleton --out ledger.json   # scan 색인 장부는 적용된 골격이 필요하다(없으면 SKELETON_REQUIRED). 골격 없이 시작하는 작은 앱만 이것(장부에 noSkeleton; 골격이 있거나 문서 색인이면 INVALID_ARGUMENT)
 inspan bulk ledger latest --project /path/to/app   # 사슬의 최신 장부와 그 색인(<앱>/design/과 그 아래·<앱>/·현재 폴더; 머리가 둘 이상이면 ambiguous)
 inspan bulk batch ledger.json --index index.json --group sec_<상위> --priority sec_<기준> \
   --id b_01_vision --brief-out batch-1.json --out ledger-2.json           # 잎 구역을 묶어 host AI용 지시서(JSON)를 쓴다(--max-chars 1..200,000, 기본 40,000)
@@ -136,10 +139,9 @@ Change Planning은 조회·컴파일·준비 명령으로 영향 검토와 실�
 
 ## 사용자 프로젝트와 초기화
 
-초기화 대상은 **이미 존재하는 앱 디렉터리**다. 새로운 앱이면 먼저 빈 폴더를 만든다.
+초기화 대상은 앱 디렉터리다. 그 폴더가 없고 상위 폴더가 있으면 init이 그 폴더 하나만 만든다([프로젝트 선택](#프로젝트-선택)).
 
 ```bash
-mkdir my-project
 inspan init my-project --name "My Project"
 cd my-project
 inspan validate
@@ -179,10 +181,10 @@ my-project/
 새 초기화에만 적용되며 기존 프로젝트 설정은 바꾸지 않는다. Balanced는 초안 생성·내용을 잃지 않는 초안 수정·제안 관계 추가 중
 남은 영향 검토가 없는 작업을 자동 적용한다. 초안이 아닌 설계에 영향, 확정 관계 생성,
 삭제·내용 손실, 후속 영향 검토가 있으면 승인한다. 세 모드 모두 위험 작업
-(`destructive_change`, `external_deploy`, `schema_migration`)의 별도 명시 승인 요구를 유지한다.
+(`destructive_change`, `external_deploy`, `schema_migration`, 열린 질문·충돌을 해결·제거하는 `resolves_question`)의 별도 명시 승인 요구를 유지한다.
 `ai.adapter: auto`는 설정 값일 뿐이며 AI를 실행하거나 자동 선택하는 기능을 의미하지 않는다.
-`--key-scheme sequential|hashed`는 config `keyScheme`(새 Node key 발급 방식)을 쓴다. 주지 않으면 필드가 없고 `sequential`이다
-([병합 가드](#병합-가드와-key-발급-방식)).
+`--key-scheme sequential|hashed`는 config `keyScheme`(새 Node key 발급 방식)을 쓴다. 주지 않으면 `--preset loop`은 `hashed`를 쓰고,
+그 밖에는 필드가 없고 `sequential`이다([병합 가드](#병합-가드와-key-발급-방식)).
 `--adapter codex|claude|cursor|gemini|copilot|both`는 초기화 뒤 선택한 AI의 관리 블록을 연결한다.
 생략하면 지침 파일을 쓰지 않는다. `codex`는 `AGENTS.md`, `claude`는 `CLAUDE.md`를 사용한다.
 `both`는 Codex를 먼저 설치하고 Claude를 연결해, `AGENTS.md`의 공통 블록을 `CLAUDE.md`에서 `@AGENTS.md`로 가져온다.
@@ -208,12 +210,12 @@ inspan init my-project --name "My Project" --adapter both
 파일 충돌이나 쓰기 실패를 해결한 뒤 안내된 adapter 복구 명령을 사용한다. 실패한 파일의 상태도 `adapter status`로 확인한다.
 
 init은 hook을 설치하지 않는다.
-`--adapter` 없이 managed 프로젝트로 시작하는 init(`--preset greenfield|lite`)은 출력에 `next`(문장 목록)도 넣는다: 편집 hook까지 설치하는
+`--adapter` 없이 managed 프로젝트로 시작하는 init(`--preset greenfield|lite|loop`)은 출력에 `next`(문장 목록)도 넣는다: 편집 hook까지 설치하는
 `inspan adapter install claude --hook --project <앱>` 권장, 설계 변경마다 도는 [연결 흐름](code-linking.md#managed-프로젝트의-연결-흐름),
 인계 전의 루프 게이트 `inspan open-items --fail-on code,implementation,coverage,tests,edits,lag,docs`(`--fail-on loop`)와 CI의 머지 게이트
 `inspan open-items --fail-on merge --no-ledger`([루프 게이트와 머지 게이트](open-items.md#루프-게이트와-머지-게이트). `inspan guard ci`는 앱이 Git 작업 트리 안에 있을 때만 안내한다.
 `code`가 드는 이유와 실행 시점은 [연결 흐름](code-linking.md#managed-프로젝트의-연결-흐름)),
-첫 확인 전에 `.gitignore`에 자기 항목(`node_modules`, 빌드 산출물, 가상 환경)을 넣으라는 안내(init은 실행 파일 줄만 넣고, 첫 커밋 전에는 Git이 무시하지 않는 파일 전부가 바뀐 파일이다). 이 `next`는 안내이며 hook을 설치하지 않는다. `--adapter`가 없는 다른 init에는 `next`가 없다.
+첫 확인 전에 `.gitignore`에 자기 항목(`node_modules`, 빌드 산출물, 가상 환경)을 넣으라는 안내(init은 실행 파일 줄만 넣고, 첫 커밋 전에는 Git이 무시하지 않는 파일 전부가 바뀐 파일이다). 이 `next`는 안내이며 hook을 설치하지 않는다. `--adapter`도 `--preset`도 없는 init에는 `next`가 없다.
 
 
 `validation.contentSchemas`에는 [타입 카탈로그](../schemas/type-catalog.json)의 모든 (layer, type)을 내장 content 규칙에
@@ -225,7 +227,7 @@ Git을 초기화하지 않는다. 사용자가 설계·이력·검증·복구 �
 표준 제외 항목은 `.inspan.lock`(Windows에서는 Core가 잠근 파일을 Git이 읽지 못할 수 있다), `.inspan/cache/`,
 `.inspan-*.tmp`(`atomic_write` 임시 파일), `.inspan-init-*/`(강제 종료된 init staging) 네 줄이다. `.inspan/cache/`는 브랜치마다 내용이 달라 커밋하면
 병합마다 충돌한다([브랜치와 병합](git-integration.md#브랜치와-병합)).
-프리셋 init(`--preset greenfield|lite`)은 앱의 `.gitignore`에 이 줄을 추가하고, 프리셋 없는 init은 파일을 쓰지 않고 출력 `gitignore`에 빠진 줄을 알린다.
+프리셋 init(`--preset greenfield|lite|loop`)은 앱의 `.gitignore`에 이 줄을 추가하고, 프리셋 없는 init은 파일을 쓰지 않고 출력 `gitignore`에 빠진 줄을 알린다.
 잠금 파일을 삭제하거나 미완료 트랜잭션 저널을 지워서는 안 된다.
 
 init 출력의 `gitignore`는 `{path, status, entries, …}`다. `entries`는 위 네 줄이다.
@@ -250,7 +252,7 @@ init 출력의 `gitignore`는 `{path, status, entries, …}`다. `entries`는 �
 ### 시작 프리셋
 
 `--preset greenfield|lite|loop`는 새 앱의 시작 승인 정책을 채우고 [managed 프로젝트](#관리-범위implementationmanaged)로 시작한다.
-`--mode`와 함께 쓰면 인수 오류(종료 코드 2)로 거부한다. `--preset`이 없으면 `layerModes`는 빈 객체이고 `implementation`과
+`--mode`와 함께 쓰면 argparse 사용법 오류(종료 코드 64)로 거부한다. `--preset`이 없으면 `layerModes`는 빈 객체이고 `implementation`과
 출력의 `preset`·`next` 필드가 없다.
 
 ```bash
@@ -259,22 +261,27 @@ inspan init my-project --name "My Project" --preset lite
 inspan init my-project --name "My Project" --preset loop
 ```
 
-loop는 greenfield 값에 `approval.deferReview: {maxOpen: 25}`를 더한 무인 AI 루프용 프리셋이다
-([사후 검토](operation-approval.md#사후-검토-loop-모드)). 나머지 값은 greenfield와 같다. 사람이 고르는 설정이라 터미널이 아니면
+loop는 greenfield 값에 `approval.deferReview: {maxOpen: 25, destructive: block}`, `keyScheme: hashed`(`--key-scheme`을 주면 그 값),
+`ai: {adapter: auto, writeWait: 15}`를 더한 무인 AI 루프용 프리셋이다([사후 검토](operation-approval.md#사후-검토-loop-모드),
+[`ai.writeWait`](#프로젝트-선택)). 나머지 값은 greenfield와 같다. 사람이 고르는 설정이라 터미널이 아니면
 (AI 호스트의 셸, 파이프) `NON_INTERACTIVE_APPROVAL`(2)로 거부하고 아무것도 만들지 않는다. 오류 문구는 사람이 자기 터미널에서 실행할 `inspan init` 줄을 보인다.
 loop init은 앱이 Git 작업 트리 안에 있으면 `inspan guard ci`의 워크플로(머지 게이트 단계 포함)를 작업 트리 루트의
 `.github/workflows/inspan-validate.yml`에 쓴다. 그 파일이 이미 있으면 덮어쓰지 않는다(`O_EXCL`). 출력의 `ci`는
 `{status: written|exists|no_git, path}`이다(`no_git`은 `path: null`과 Git 오류 코드 `reason`). `written`이면 `next` 끝에 설치 줄을 고치고 커밋하라는 줄이 붙는다.
 이 쓰기는 CLI(`cli/setup.write_ci_workflow`)가 한다. 다른 프리셋과 프리셋 없는 init은 워크플로를 쓰지 않는다.
 
-| 설정 | greenfield 값 | lite 값 |
-| --- | --- | --- |
-| `approval.defaultMode` | `balanced` | `balanced` |
-| `approval.layerModes` | `L0: strict`, `L1`·`L2: balanced`, `L3`–`L6: autonomous` | `L0: strict`, `L1`–`L6: balanced` |
-| `approval.requiresExplicitApprovalFor` | init 기본값 그대로(`destructive_change`, `external_deploy`, `schema_migration`) | 같음 |
-| `implementation.findings` | 넣지 않음(`error`) | `warn` |
-| `implementation.managed` | `{roots: ["."]}`(앱 전체. `lifecycles`는 기본값) | 같음 |
-| `.gitignore` | 표준 제외 항목 추가 | 같음 |
+| 설정 | greenfield 값 | lite 값 | loop 값 |
+| --- | --- | --- | --- |
+| `approval.defaultMode` | `balanced` | `balanced` | `balanced` |
+| `approval.layerModes` | `L0: strict`, `L1`·`L2: balanced`, `L3`–`L6: autonomous` | `L0: strict`, `L1`–`L6: balanced` | greenfield와 같음 |
+| `approval.requiresExplicitApprovalFor` | init 기본값 그대로(`destructive_change`, `external_deploy`, `schema_migration`, `resolves_question`) | 같음 | 같음 |
+| `approval.deferReview` | 넣지 않음(사후 검토 꺼짐) | 넣지 않음 | `{maxOpen: 25, destructive: block}` |
+| `keyScheme` | 넣지 않음(`sequential`) | 넣지 않음 | `hashed` |
+| `ai` | `{adapter: auto}` | 같음 | `{adapter: auto, writeWait: 15}` |
+| `implementation.findings` | 넣지 않음(`error`) | `warn` | 넣지 않음(`error`) |
+| `implementation.managed` | `{roots: ["."]}`(앱 전체. `lifecycles`는 기본값) | 같음 | 같음 |
+| `.gitignore` | 표준 제외 항목 추가 | 같음 | 같음 |
+| CI 워크플로 | 쓰지 않음 | 쓰지 않음 | Git 작업 트리 안이면 씀(위) |
 
 작업별 추가 승인 목록(`requiresExplicitApprovalForOperations`)은 넣지 않는다. 프리셋 이름은 config에 저장하지 않고
 init 출력의 `preset` 필드에만 나온다. 이후에는 일반 `layerModes`·`implementation` 값이다.
@@ -290,7 +297,7 @@ review·approved Node 수정(`non_draft_node`), 검토로 남는 영향 후보(`
 `related_to` Edge 삭제, View·Artifact 변경(삭제와 확정 연결 포함)도 승인 없이 적용된다. 예를 들어 approved L4 Node의
 값을 고쳐 그에 의존하는 approved L6 Node가 영향 후보(`review`)로 남아도 승인이 붙지 않는다. 이 범위에서 승인이
 필요한 것은 **명시 위험**(내용 손실, Node 삭제, `related_to`가 아닌 확정 Edge의 삭제·확정 해제, Edge endpoint·유형
-변경 등 [`destructive_change`](apply-engine.md#승인-평가)와 `external_deploy`·`schema_migration`)과 repair뿐이며,
+변경 등 [`destructive_change`](apply-engine.md#승인-평가)와 `external_deploy`·`schema_migration`·`resolves_question`)과 repair뿐이며,
 repair는 모드와 상관없이 항상 승인이다. L1·L2가 닿으면 Balanced 기준을 따른다. 초안 추가는 자동이지만 예를 들어
 새 L6 Node에서 L1 Node로 가는 확정 Edge는 `confirmed_relationship`으로 승인한다. L0이 닿으면 제안(suggested)
 Edge라도 Strict다. 닿는 Node가 없는 변경(예: 바인딩이 없는 Artifact의 수정·삭제)은 기본 모드 Balanced를 따른다.
@@ -311,7 +318,7 @@ L0–L6 전체로 평가하므로 L0의 Strict가 적용되고, 레이어 모드
 
 키가 있으면 `roots` 안의 코드 파일은 모두 등록되고 binding이 있어야 하며, Node의 코드(`implements`·`follows`)·테스트 연결은 confirmed만 센다
 (`open-items`의 [`coverage`](open-items.md#코드-연결-범위coverage) 범주와 `implementation-check`). 키가 없으면 파일 단위로만 본다.
-두 프리셋이 `roots: ["."]`로 켠다. 프리셋 없이 만든 프로젝트와 이미 만든 greenfield·lite 프로젝트는 자동으로 바뀌지 않는다:
+세 프리셋 모두 `roots: ["."]`로 켠다. 프리셋 없이 만든 프로젝트는 자동으로 바뀌지 않는다:
 `update_config` Proposal로 켠 뒤 `inspan open-items --fail-on coverage`가 내는 미등록 파일을 `next`의 초안 명령으로 한꺼번에 등록하고,
 등록된 파일은 `update_artifact` Proposal로 Node에 잇는다.
 scan으로 붙인 기존 프로젝트는 켜지 않는다(`roots`를 좁혀도 Node 쪽 판정은 프로젝트 전체를 본다).
@@ -333,7 +340,7 @@ Windows의 디렉터리 fsync 제약을 포함한 적용·복구 범위는 [Appl
 
 ## 프로젝트 선택
 
-`--project`는 앱 루트 또는 `.inspan`을 받는다. 명령 앞/뒤 모두 사용할 수 있다.
+`--project`는 앱 루트 또는 `.inspan`을 받는다. 명령 앞에는 모든 명령에, 명령 뒤에는 `init`·`ingest`·`interview`·`scan`·`bulk`·`agent show`·`hook`·`approve`·`schema`를 뺀 명령에 쓸 수 있다(`bulk ledger …`의 `--project`는 그 명령의 옵션이다).
 명시한 경로가 틀려도 다른 상위 프로젝트로 대체하지 않는다. 경로가 없으면 `INVALID_INPUT`, 폴더에 `.inspan`이 없으면
 `STORE_ERROR`이고, 두 문구 모두 `--project`에 줄 폴더와 `inspan init` 줄을 안내한다. `config.json`이 없는 `.inspan`도 `STORE_ERROR`이며,
 그 `.inspan`이 비어 있으면(파일 없음) `inspan init <앱 폴더>`로 초기화할 수 있다고 안내한다. 앞/뒤에 모두 지정했는데
@@ -351,13 +358,13 @@ init은 앱을 만들지 않는다. 파일이 하나도 없는 `.inspan`(빈 하
 상위 탐색으로 찾은 `.inspan`이 현재 폴더의 Git worktree 밖에 있으면(앱 안에 만든 worktree에 `.inspan`이 없어 부모 앱의 것을
 찾은 경우. 설계가 그 브랜치에 커밋되지 않았을 때다) 쓰기 명령은 stderr에 한 줄을 내고 계속 실행한다:
 `{"warning": {"code": "PROJECT_OUTSIDE_WORKTREE", "message": …}}`. 그 명령은 찾은 모델과 그 앱 폴더의 파일을 다루고
-worktree의 파일은 보지 못한다. 쓰기 명령은 저장소에 쓰는 명령(`apply`·`change`·`recover`·`finish`·`fix`·`* record`·`gui`·`adapter`), `approve`,
+worktree의 파일은 보지 못한다. 쓰기 명령은 `--wait` 기본값이 0인 명령(`apply`·`change`·`recover`·`finish`·`fix`·`audit`·`* record`·`change-review accept`·`decisions ack`·`important keep`·`config … on|off`·`gui`·`adapter`. 아래 표), `approve`,
 출력 파일 옵션(`--out`·`--suggest-out`·`--draft-out` 등)을 준 명령이다. `--project`를 주었거나, 앱 폴더에서 실행했거나, Git이
 없거나, worktree가 자기 `.inspan`을 가지면 경고가 없다. 읽기 명령과 stdout JSON은 그대로다([worktree](git-integration.md#worktree에서-일할-때)).
 
 | 전역 옵션 | 의미 |
 | --- | --- |
-| `--wait SECONDS` | 다른 Core 작업이 gate를 쥐고 있으면 이 시간까지 재시도한 뒤 `STORE_BUSY`로 끝낸다. 기본값은 저장소를 읽기만 하는 명령(`get`·`edges`·`validate-proposal`·`compile`·`prepare` 등)이 10초라 병렬 apply 중에도 바로 실패하지 않고, 저장소에 쓰는 `apply`·`change`·`recover`·`finish`·`fix`·`init`·`* record`·`change-review accept`·`config loop-mode on|off`와 `gui`·`adapter`는 0(즉시 실패)이다. 모든 명령에 적용하며 `--project`처럼 명령 앞/뒤 모두 사용할 수 있다 |
+| `--wait SECONDS` | 다른 Core 작업이 gate를 쥐고 있으면 이 시간까지 재시도한 뒤 `STORE_BUSY`로 끝낸다. 기본값은 저장소를 읽기만 하는 명령(`get`·`edges`·`validate-proposal`·`compile`·`prepare` 등)이 10초라 병렬 apply 중에도 바로 실패하지 않고, 저장소에 쓰는 `apply`·`change`·`recover`·`finish`·`fix`·`init`·`audit`·`* record`(`impact-review`·`git`·`artifact-observation`·`test-run`·`audit`)·`change-review accept`·`decisions ack`·`important keep`·`config loop-mode\|ai-decides\|migration on\|off`와 `gui`·`adapter`는 0(즉시 실패)이다. config `ai.writeWait`(정수 0..120초, `--preset loop`은 15)이 있으면 `--wait` 없는 `apply`·`change`·`recover`·`finish`·`fix`·`* record`·`change-review accept`·`decisions ack`·`important keep`은 그 값을 기본값으로 쓴다(`init`·`gui`·`adapter`·`audit start`·`config … on\|off`는 0 그대로). 명령 앞에는 모든 명령에, 명령 뒤에는 `init`·`ingest`·`interview`·`scan`·`bulk`·`agent show`·`hook`·`approve`·`schema`를 뺀 명령에 쓸 수 있다 |
 
 ## 조회와 검증
 
@@ -618,7 +625,7 @@ ID·key를 여러 개 주면 한 번에 읽어 준 순서의 목록(JSON 배열)
 단위가 있는 integer, date, 목록 값(`type: enum`, `string[]` type은 없다), 값이 아직 없는 null(type 없음)). 보기이며 테스트가 각 예시를 그 규칙으로 검증한다.
 `content-schemas --type T`와 연결된 `--node`도 그 규칙의 예시를 `examples`로 싣는다.
 TYPE을 주면(여럿이면 한 번에) 그 type들의 줄과 그 규칙 모양만 남기고(없는 층은 뺀다, `edgeTypes`·`conflictEntry`·`notes`는 한 번), 어느 층에도 없는 type이 하나라도 있으면 `INVALID_INPUT`이다. 기본 `types` 출력 모양은 그대로다.
-`schema proposal|node|edge|view`는 설치된 JSON 스키마를 그대로 출력하며 `--project`를 받지 않는다. `--def <이름>`은 `$defs` 항목 하나와
+`schema proposal|node|edge|view|answers`는 설치된 JSON 스키마를 그대로 출력하며 `--project`를 받지 않는다(`answers`는 [`inspan answers`](#스캔-설계와-답정리감사) 입력 문서의 스키마). `--def <이름>`은 `$defs` 항목 하나와
 그 항목이 `#/$defs/…`로 참조하는 항목만 `{"$schema", "$ref": "#/$defs/<이름>", "$defs"}`로 출력한다. Proposal의 최상위 필드 이름(`questions` 등)은 그 필드 스키마를 내고 `$comment`가 필수 여부를 말한다(필드 자신의 `$defs`도 최상위로 옮겨 `$ref`가 풀린다). 없는 이름은 있는 이름 목록과 함께 `INVALID_INPUT`이고, Edge를 만드는 연산을 찾는 이름(`create_edge` 등)에는 `linkNodes`(`link_nodes`) 안내가 붙는다. `--example`은 `schema proposal`에만 있고 `--def`와 함께 쓸 수 없다. Proposal 스키마 하나가 일반 연산, `replace_*` 등 복구 연산, `follows`·`deviates`·`consumes` binding과 Artifact `condition`을 모두 담는다. `list`는 `--layer`, `--type`,
 `--lifecycle`(draft|review|approved|deprecated) 필터를 함께 쓸 수 있다. `validate`는 현재 모델(Node·Edge·View·Artifact·휴지통·소거 표시·`config.json`)을
 검사한다. ChangeSet 파일(`changes/`)은 이력이므로 `log`·`trace`·`diff` 같은 이력 명령이 읽을 때 검사한다(`INVALID_HISTORY`).
@@ -723,7 +730,7 @@ Git과 상관없이 지금 상태를 본다. `implementation.managed`가 없으�
 `questions,conflicts,deferred,rules,drafts`)다. `--baseline FILE`(`--fail-on`과 함께)은 이전 `--format json` 출력의 `itemKeys`를 기준으로 삼아,
 기준에 없는 항목만 실패시키고 `gate.baseline{digest, known, new}`를 더한다. 읽을 수 없거나 `itemKeys`가 없는 파일은 `BASELINE_UNREADABLE`(2)이다.
 `--owner human|ai`는 그 owner의 항목만 출력하고, `--fail-on`과 함께면 게이트도 그 항목만 센다. `--category <범주>[,…]`는 출력할 범주를 고른다.
-`questions`·`code`·`lag`·`docs`·`unguarded`·`edges`가 10개를 넘으면 5개만 남기고 `folded`(수, 분포, 전부 보는 명령)로 접는다. `--details`는 접지 않는다. 수·`owners`·`digest`·`itemKeys`·게이트는
+`questions`·`estimates`·`code`·`lag`·`docs`·`unguarded`·`scan`·`drafts`·`edges`·`migration`이 10개를 넘으면 5개만 남기고 `folded`(수, 분포, 전부 보는 명령)로 접는다. `--details`는 접지 않는다. 수·`owners`·`digest`·`itemKeys`·게이트는
 접기와 필터 전 전체의 값이다. JSON의 `digest`는 남은 항목의 정체를 해시한 16자라, 같으면 그 사이 진척이 없다. 항목마다 `itemKey`(상태가 바뀌어도 그대로인 16자)가 있다.
 `open-items`의 기본 텍스트 머리줄은 통지를 제외한 `activity`를 사용한다. 읽지 않은 AI 활동은 `notifications`로 요약하고 주의 기록을 보인다.
 원본 JSON 수·항목·게이트·확인 기록은 유지한다. `--category decisions`나 `--details`로 전체 알림 행을 읽는다.
@@ -737,10 +744,11 @@ Git과 상관없이 지금 상태를 본다. `implementation.managed`가 없으�
 `bindings`(binding마다 `nodeKey`·`relation`·`status`와 있으면 `unitId`·`nodePath`. key가 없는 Node만 `nodeId`)와 단위가 있으면 `unitCount`다. 남긴 필드 이름은 전체 문서와 같다.
 `artifacts --path`가 3개(`UNIT_FILES`) 이하의 파일에 맞으면 기본 출력도 파일마다 `units`를 `"<unit ID> <kind> <name>"` 문자열 배열로 더한다(이름 바꾸기·binding에 쓰는 unit을 `--details` 없이 읽는다).
 `--details`는 전체 문서(`content`, Edge의 `origin`·`watchPaths`, `sections`, `units`, binding의 `nodeId`·`reason`)를 낸다. `--summary`는 기본 출력과 같고 `--details`와 함께 쓸 수 없다.
-`search`의 기본 출력은 전체 Node 배열이다. 아래 옵션이나 깨진 레코드가 있으면 `{items, …}` 객체가 되므로, 결과가 객체이면 `items`를 읽는다.
-`--limit`(1..100, 기본 20) 또는 `--offset`(0 이상)을 주면 `log`와 같은
-`{items, total, offset, limit, hasMore}` 봉투로 바뀐다. 옵션이 없으면 봉투를 쓰지 않는다.
-본문은 `get`·`context`로 읽는다. `search --limit`도 1..100 밖이면 `INVALID_INPUT`이고
+`list`·`edges`·`views`·`artifacts`에 `--limit`(1..100, 기본 20) 또는 `--offset`(0 이상)을 주면 `log`와 같은
+`{items, total, offset, limit, hasMore}` 봉투로 바뀐다. 옵션이 없으면 봉투를 쓰지 않는다. 깨진 레코드가 있으면 배열 대신 `{items, …}` 객체가 되므로
+([깨진 레코드가 있을 때](#깨진-레코드가-있을-때)), 결과가 객체이면 `items`를 읽는다. 본문은 `get`·`context`로 읽는다.
+`search`의 기본 출력은 점수 순 전체 Node 배열이다. `search --limit`(1..100, 기본 10)은 결과 수일 뿐 봉투를 만들지 않고 `--offset`은 없다.
+깨진 레코드가 있으면 `search`도 `{items, …}` 객체다. `search --limit`도 1..100 밖이면 `INVALID_INPUT`이고
 빈 검색어도 거부한다. `search --summary`는 각 결과를 `id`·`key`·`layer`·`type`·`title`·`summary`·`lifecycle`·`revision`과
 `score`, `matched`(검색어가 나온 필드: `title`·`summary`·`content`·`key`·`keyAliases`)로 줄인다. 점수는 검색어마다 제목에 있으면 5, summary나
 content에 있으면 1, Node key와 같으면 5, 옛 key(`keyAliases`)와 같으면 4를 더한 값이고 결과는 점수 내림차순이다. 기본 출력(전체 Node 배열)은 그대로다. 빈 결과 `[]`는 잘못된 인수가 아니라 실제로 없다는 뜻이다.
@@ -904,6 +912,7 @@ inspan repair --all [--reason TEXT] [--out prepared.json]
 경로 1. 대상마다 마지막 커밋 쓰기의 after를 revision만 올려(lifecycle 유지) 되돌리는 repair ChangeSet 하나를 prepare한다.
 `routes.rekey`가 가능한 대상은 같은 ChangeSet에서 새 key를 받는다(`source: rekey`, 옛 key는 `keyAliases`로, [rekey](repair.md#중복-key-새-key-발급rekey)).
 쓰지 않는다. 결과는 일반 prepared 요청이고 `approve` → `apply`로 이어진다. repair 승인은 터미널의 사람만 한다(`--non-interactive` 거부).
+예외는 유효한 AI 결정 범위가 `all`일 때의 AI 결정 승인(`approve --ai`)이다([AI 결정 모드](#ai-결정-모드-config-ai-decides-decisions)).
 
 - 대상: `--check`가 보인 경로(대소문자 구분), 레코드 id나 파일 이름, 깨진 Node의 key. Artifact·휴지통 항목도 같다(승인 type
   `artifact.repair`·`trash.repair`). `config.json`(`config`, `project`)은 승인 type `config.repair`다.
@@ -1256,6 +1265,7 @@ node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL
 
 `finish`는 managed 프로젝트의 구현 뒤 단계(연결 초안·제출, 관찰, 테스트 기록, 영향 검토, 게이트)를 두 번의 호출로 묶는다.
 각 단계는 따로 실행할 때와 같은 Core 함수이고 승인·검사는 그대로다. Core는 테스트를 실행하지 않는다.
+`--format text|json`(기본 `text`)이 출력을 고른다. JSON은 `kind: finish_result`이고 마지막 키 `exitCode`가 붙는다([드라이버 출력](#출력종료-코드)).
 `finish`·`fix`의 `--` 뒤에는 실행한 테스트 명령과 그 옵션을 적는다. `--ran`·`--output` 등 Inspan 옵션은 `--` 앞에 둔다.
 `finish`의 Inspan 옵션은 ChangeSet ID 앞뒤에 둘 수 있으며, Python 3.10 이상에서 같은 형식으로 해석한다.
 알려진 binding 변경은 첫 호출 전에 마친다. 설계 승격은 명시적 판단이며 아직 실행하지 않은 테스트의 통과를 뜻하지 않는다.
@@ -1291,7 +1301,7 @@ node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL
   관찰한 적 없는 파일은 `reviewed: true`(`fix_binding_reviewed`)이며 Balanced가 기존 binding 변경으로 검토한다(승인 4, loop 모드면 사후 검토).
   확장자로 코드가 아닌 `asset` 파일(로캘 사전, 이미지 등)은 `--bind PATH=REL:KEY`로 관계를 적어 이름을 대면 등록·연결한다(단위 스캔 없음,
   관계 없으면 `INVALID_INPUT`). 초안 범위를 이름 댄 파일로 좁히지 않는다. 미등록 generated·config·doc·숨김·third-party 파일과 제외 대상은 그대로
-  거부한다(이미 등록된 파일은 역할과 상관없이 binding만 더한다). 그 확장자를 가진 파일이 등록되면 같은 확장자의 asset은 모두 코드로 본다([코드 판정](code-linking.md#구현-확인)).
+  거부한다(이미 등록된 파일은 역할과 상관없이 binding만 더한다). 그 확장자를 가진 파일이 등록되면 같은 확장자의 asset은 모두 코드로 본다([코드 판정](code-linking.md#implementation-check)).
   선언한 test 단위가 사라졌지만 그 테스트가 이름이 바뀐 경우(implementation-check 항목의 `renamedTo`: 본문이 같음 `same_body`, 같은 자리
   `same_position`, 본문이 비슷함 `similar_body`. [이름이 바뀐 테스트](code-linking.md#이름이-바뀐-테스트))는 같은 연결 Proposal에서
   그 단위 이름을 새 이름으로 바꾼다(`replace /units/<i>/name`, 그 파일의 연결 연산이 없으면 `basis: inferred` 연산 하나). 관찰보다 먼저 적용하므로
@@ -1352,7 +1362,7 @@ node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL
   `blockedOn`에 들지 않는다. 앞선 멈춤 뒤 승인 파일이 그 prepared 요청을 승인한 이 변경의 Edge 요청(AI 결정이든 사람의 승인이든)은 다음 finish 호출이
   플래그 없이도 적용한다(`edges`, 노트 `… (edges) applied`). `--ran`에서 적용하면 Edge 근처 파일이 새 설계로 다시 관찰되므로, 토큰의 관찰 중 같은 바이트로
   다시 기록된 것은 그 관찰로 옮기고(토큰 시각은 그대로) 그다음 실행을 기록한다. 토큰의 파일이 바뀌었으면 아무것도 정하지 않는다(실행은 `STALE_OBSERVATION`).
-  `--ran`에서 `--ai`·`--reason`·`--evidence`는 Edge 플래그와 함께일 때만 받는다. 이미 그 상태인 Edge를 다시 주면, 그 상태를 정한 Edge 결정 ChangeSet의 파일을 Core가 결정 이유로 관찰한다
+  `--ran`에서 `--ai`·`--reason`·`--evidence`는 `--ai`를 준 Edge 플래그(Edge의 AI 결정)나 `--settle`(정리의 결정, 아래 draft 정리)과 함께일 때만 받는다. 이미 그 상태인 Edge를 다시 주면, 그 상태를 정한 Edge 결정 ChangeSet의 파일을 Core가 결정 이유로 관찰한다
   ([재관찰 계약](artifacts.md#설계만-바뀐-파일의-재관찰)). 제안 Edge의 확정은 Node 내용을 바꾸지 않아 그 source만 영향 후보로 만든다([Compiler](proposal-compiler.md)의 `confirmation_only`). 그 검토는 `finish`가 출력하는 `--review <Edge ChangeSet>:<KEY>` 줄로 기록한다.
 - 두 번째 호출(`--ran EXIT_CODE`, `--output FILE` 또는 `--passed/--failed/--skipped`, `-- <명령>`): 공유 범위가 없을 때만 두 호출 사이에 등록만 바뀐
   토큰 관찰을 옮긴다(`artifact_observation.carry_observations`). 바이트와 설계 문맥은 그대로이고 Artifact 기록만 바뀐 파일(예: 사이에 적용한
@@ -1435,7 +1445,8 @@ node --test tests/ > design/test.out 2>&1; inspan finish chg_REPLACE_WITH_ACTUAL
   `implementation_check`(`check.status`가 `complete`가 아님, `finish`만), `scope_gate`(`scopeGate` 실패), `ai_work`(`left`에 `owner: ai` 항목,
   첫 호출의 `needs_binding`·`needs_reason`·`observe_failed`), `review_errors`(`--review` 오류), `test_run`(실행이 통과로 기록되지 않음. 첫 호출은
   테스트 전이므로 늘 있다), `ai_decision`(AI 결정 모드에서 AI가 결정할 수 있는 연결 Proposal이 기다림(4, 결과에 `decideArgv`).
-  `change`의 `blockedOn`과 같은 이름), `approval`(연결 Proposal이 사람의 승인을 기다림, 4). `waitingOnPerson`의 Edge 결정은 선택이라 들지 않는다.
+  `change`의 `blockedOn`과 같은 이름), `approval`(연결 Proposal이 사람의 승인을 기다림, 4), `human_decision`(`left`에 AI가 결정할 수 없는 `owner: human`
+  항목이 있음. 이것만으로는 `done`을 막지 않는다). `waitingOnPerson`의 Edge 결정은 선택이라 들지 않는다.
   `done`이면 `[]`이다. `humanItems`는 `left`의 `owner: human` 항목
   수이며 `done`을 막지 않는다. `done`·`status` 판정은 이 목록과 무관하게 위와 같다.
 - 컴파일·prepare만 되고 적용되지 않은 ChangeSet(`<앱>/design/`이나 바로 아래 폴더에 그 ChangeSet의 `prepared_apply` 파일이 있음)을 주면
@@ -1478,7 +1489,7 @@ node --test tests/ > design/test.out 2>&1; inspan fix --ran $? --output design/t
   실패하면 `notes`에 `design lag on its Nodes: … --why does not clear that; revise each Node by Proposal, or add content.x-notInCode [{term, why}] …`(`fix.LAG_NOTE`)가 붙는다.
   고친 파일에 손편집한 생성 문서가 있어 `docs`로 실패하면 `fix.DOCS_NOTE`(편집 내용을 Proposal로 Node에 옮긴 뒤 `render --doc`)가 붙는다.
 - `status`: 첫 호출은 `observed`(0)·`needs_binding`·`needs_reason`·`observe_failed`(1)·연결 승인 대기(4), 두 번째 호출은 `done`(0)·`open`(1).
-  결과는 `kind: fix_result`이고 `nextArgv`·`blockedOn`·`humanItems`는 `finish`와 같다(`implementation_check`는 없다).
+  `--format`(기본 `text`)은 `finish`와 같고, JSON 결과는 `kind: fix_result`이며 `nextArgv`·`blockedOn`·`humanItems`는 `finish`와 같다(`implementation_check`는 없다).
 
 ## 제안부터 적용까지
 
@@ -1542,7 +1553,7 @@ Node 이름은 지금 모델에서 읽는다(`approve`는 요청의 `projectRoot
 보인다). repair 요청(깨진 레코드 복구)은 `--non-interactive`를 주거나
 터미널이 아니면 `NON_INTERACTIVE_APPROVAL`로 거부한다. 프롬프트는 repair마다 경로·상태·원인·바이트 해시·크기·바뀌는 필드 수와,
 깨진 파일·저널 값 대비 바뀌는 필드(`vs file`, `vs journal`. lifecycle·status 같은 짧은 값은 전→후), 버려지는 외부 편집을 보인다.
-Apply도 repair 요청에는 `approvedVia: interactive_tty` 승인만 받는다. 사고 방지 장치이지 증명은 아니다. 기록에는 `approvedVia`가
+Apply도 repair 요청에는 `approvedVia: interactive_tty` 승인만 받는다(범위 `all`로 준비된 요청의 AI 결정 승인은 예외). 사고 방지 장치이지 증명은 아니다. 기록에는 `approvedVia`가
 `interactive_tty` 또는 `non_interactive`(GUI 승인 대기 패널이면 `gui`)로 남고 apply가 ChangeSet·이력에 그대로 보존하므로
 `trace`에서 사람이 터미널에서 직접 승인했는지 구분할 수 있다. `approvedVia`가 없는 승인 파일도
 유효하다. 이 명령은 prepared 파일만 읽으며 `--project`를 받지 않고 모델을 바꾸지 않는다.
@@ -1636,7 +1647,7 @@ inspan apply prepared.json --observe
 
 `change PROPOSAL`은 validate-proposal → compile → prepare를 이어서 실행하고, `approvalRequirement.required`가 `false`이면
 `--approval` 없는 `apply`처럼 바로 적용한다. 각 단계는 따로 실행할 때와 같은 Core 함수이며 apply는 잠금 안에서 승인 요구를
-다시 계산한다(`APPROVAL_REQUIRED`). 승인 기록을 만들지 않고 승인을 건너뛰는 옵션도 없다. `--wait` 기본값은 `apply`처럼 0이다.
+다시 계산한다(`APPROVAL_REQUIRED`). 승인 기록을 만들지 않고 승인을 건너뛰는 옵션도 없다. `--wait` 기본값은 `apply`처럼 0이고, config `ai.writeWait`이 있으면 그 값이다([전역 옵션](#프로젝트-선택)).
 
 `change_result`의 `nodes`는 compile한 ChangeSet의 Node 연산마다 `{opId, tempId?, nodeId, key, title, action}`이다(`action`: create·update·transition·delete·restore, content는 넣지 않는다). key는 compile이 매긴 값이라 `finish --bind PATH=KEY`에 바로 쓴다. create와 restore는 연산 data에서, 나머지는 저장소의 현재 Node에서 key와 제목을 읽고 update가 `/title`을 바꾸면 새 제목을 보인다. 텍스트 출력은 compile 줄 아래 `  nodes: tmp:store -> ARC-002 Task storage (created)` 줄을 20줄까지 내고 나머지는 개수로 접는다. 적용 전에 멈추면(exit 4, apply 거부) `(to create)`처럼 적는다. 승인을 기다리는 사이 다른 ChangeSet이 같은 key를 쓰면 그 요청의 apply는 `KEY_CONFLICT`로 거부된다.
 
@@ -1662,7 +1673,7 @@ design/test.out -- <your test command>; }`. 첫 호출이 멈추면(1·4) 테스
 그 밖의 적용에서는 빈 목록이다([연결 흐름](code-linking.md#managed-프로젝트의-연결-흐름)). 승인이 필요해 멈춘 경우의 `next`·`nextSteps`는
 아래 승인 명령이고, 그 요청을 `inspan apply`로 적용하면 ApplyResult에 같은 finish 줄이 `next`로 붙는다. 연결할 것이 없거나 managed가 아니면 `next` 키가 없다.
 
-종료 코드 0과 5는 적용했고, 1·4와 stdout에 ApplyResult가 없는 2는 모델을 바꾸지 않았다. ApplyResult가 있는 2는 그
+종료 코드 0과 5는 적용했고, 1·4·64·75와 stdout에 ApplyResult가 없는 2는 모델을 바꾸지 않았다. ApplyResult가 있는 2는 그
 `status`를 따른다(`recovery_required`면 `inspan recover`). 스크립트는 종료 코드와 `--format json`의 `status`로 분기한다.
 apply가 거부하면 그때까지의 `change_result`를 stdout에, 오류를 stderr에 내고 `notes`가 남은 작업 파일과 다음 명령(원인을
 고친 뒤 `inspan apply NAME.prepared.json`, 또는 `change` 다시 실행)을 알린다. `NAME.approval.json`이
@@ -1764,7 +1775,7 @@ inspan change-review accept chg_0123456789abcdef0123456789abcdef --by "이름" -
 `accept`는 사람의 수락 기록을 `.inspan/change-reviews/<chg>/`에 추가한다(`kind: change_review_result`). 승인이 아니다.
 터미널에서 `yes N`(N은 ChangeSet 수)을 묻고 다르면 `REVIEW_NOT_CONFIRMED`다. 터미널이 아니면 `NON_INTERACTIVE_REVIEW`로 거부하며,
 사람이 직접 돌리는 무인 실행만 `--non-interactive`(`reviewedVia: non_interactive`)를 쓴다. 이미 수락했으면 `ALREADY_REVIEWED`,
-rollback으로 되돌렸으면 `ALREADY_REVERTED`다. 호스트 AI는 실행하지 않는다. `--wait` 기본값은 0이다.
+rollback으로 되돌렸으면 `ALREADY_REVERTED`다. 호스트 AI는 실행하지 않는다. `--wait` 기본값은 0이고, config `ai.writeWait`이 있으면 그 값이다.
 
 ### loop 모드 켜고 끄기: config loop-mode
 
@@ -1777,7 +1788,7 @@ inspan config loop-mode off
 `status`는 `{kind: loop_mode, loopMode: on|off, deferReview, open, maxOpen}`을 읽는다. `on`·`off`는 `/approval/deferReview`를 바꾸는
 `update_config` 한 건을 `design/loop-mode[-N].prepared.json`으로 준비하고, 터미널에서 승인자 이름과 `yes <hash8>`을 받아
 `.approval.json`을 쓴 뒤 적용한다(`kind: loop_mode_result`). 이미 같은 값이면 `status: unchanged`다. `on`은 준 옵션만 바꾸고 새로
-켤 때는 `maxOpen: 25`에서 시작한다. 터미널이 아니면 `NON_INTERACTIVE_APPROVAL`이고 `--non-interactive`는 없다.
+켤 때는 `{maxOpen: 25, destructive: block}`에서 시작한다. 터미널이 아니면 `NON_INTERACTIVE_APPROVAL`이고 `--non-interactive`는 없다.
 `--max-open`·`--destructive`는 `on`에만 쓴다(`INVALID_INPUT`). `on`·`off`의 `--wait` 기본값은 0이다.
 
 ### AI 결정 모드: config ai-decides, decisions
@@ -1800,7 +1811,7 @@ loop-mode와 같은 방식(`design/ai-decides[-N].prepared.json`, 이름과 `yes
 `effective`는 Core가 인정하는 decider이며, config.json을 Core 밖에서 고쳐 모드나 범위를 넓힐 수 없다.
 `--scope`를 생략하면 저장된 범위를 유지하고, 필드가 없으면 `standard`다. `all` 활성화는 변경 전 정책으로 판단하므로
 사람 또는 `standard`에서 사람의 터미널 승인이 필요하다. 활성화한 뒤 AI 승인도 `ai:<이름>`·이유·근거를 반드시 남긴다.
-`config`의 설정 이름은 `loop-mode`·`ai-decides`이고 상태는 `on`·`off`·`status`다(그 밖은 argparse 오류, 종료 64).
+`config`의 설정 이름은 `loop-mode`·`ai-decides`·`migration`([스캔 설계 작업 흐름](scan-workflow.md))이고 상태는 `on`·`off`·`status`다(그 밖은 argparse 오류, 종료 64).
 중요 값·Config·repair·소거·사람 소유 질문·골격·마지막 verifies 등은 `standard`에서 사람 몫, `all`에서 AI 승인 대상이다.
 무결성 검사와 명시적 거절은 어느 범위에서도 유지한다. config에 남은 `approval.important`는
 `validate`가 `IMPORTANT_SETTING_IGNORED`로 알린다([운영 승인](operation-approval.md#중요-값-important_change)).
@@ -1864,7 +1875,8 @@ loop-mode와 같은 방식(`design/ai-decides[-N].prepared.json`, 이름과 `yes
   `importantKept{unresolved, values}`는 세션이나 AI가 바꾸지 않고 유지해 사람의 결정을 기다리는 중요 값이다(값마다 한 행,
   [important](#중요-값과-유지-기록-important)의 `waiting`과 같은 모양). decider와 상관없이 늘 있고 `decisions ack`로 줄지 않는다. 텍스트는 있으면
   맨 앞에 `Important values kept, waiting for the person's decision: N` 블록(선택, `asked`, `keep:` 줄, `change, on their yes:` 줄)을 둔다.
-  항목은 `decisionId`(`<chg>#approval`, `<chg>#d<i>`, `crv_…`, `ir_…`, `ao_…`), `kind`(`observation`은 관찰의 AI 결정), `decidedBy`, `decidedAt`, `decision`, `reason`, `evidence`,
+  항목은 `decisionId`(`<chg>#approval`, `<chg>#registration`, `<chg>#d<i>`, `crv_…`, `ir_…`, `ao_…`, `er_…#approval`, `aud_…`·`av_…`. [AI 결정 피드](history.md#ai-결정-피드)),
+  `kind`(`observation`은 관찰의 AI 결정, `registration`은 decider `ai`에서 승인 없이 적용된 ChangeSet으로 `counts`·`line`이 붙는다), `decidedBy`, `decidedAt`, `decision`, `reason`, `evidence`,
   `state`(`standing`·`reverted`·`superseded`), `overrideArgv`다. `subject`는 대상 ID를 담는다. 바깥 커밋을 인정한 `observation` 항목은
   `outsideCommits`와, 그 파일이 묶인 Node 중 중요 값(`x-important`)이 있는 것의 `importantNodeIds`를 담는다. decider `ai`에서 바깥 커밋을 인정한
   영향 검토는 행위자 이름·종류와 상관없이 `impact_review` 항목으로 오르고 `subject.outsideCommits`가 붙는다. `kind: approval` 항목에는 `approvedVia`(`ai_decision`, 또는 decider `ai`에서의
@@ -1908,7 +1920,7 @@ AI가 유지한 기록), `kept_by_person`(사람이 유지를 말한 기록. `te
 `ai:` 이름과 `session`은 `INVALID_INPUT`), 둘 다 없으면 `session`이다. AI·세션은 `--asked`(요청 원문)와 `--reason`이 필요하고, 사람은
 `--reason`(그 사람의 말)만 필요하다. `--requested JSON`은 요청한 값(JSON이 아니면 문자열), `--ref`는 티켓(반복, 공백 없이 200자, 20개까지)이다.
 같은 내용은 같은 기록이다. 사람의 기록 ID에는 그것이 해소하는 미해결 기록이 들어가므로, 새로 멈춘 기록 뒤 같은 사람의 같은 말은 새
-기록이다. 사람의 기록은 `terminal`(TTY에서 입력했는지)을 남기고 `resolution`·이벤트·`log`에 싣는다. `--wait` 기본값은 0이다. 호스트 AI는 요청이 중요 값과 충돌해 Proposal을 쓰기 전에 유지하기로 했을 때 이것을
+기록이다. 사람의 기록은 `terminal`(TTY에서 입력했는지)을 남기고 `resolution`·이벤트·`log`에 싣는다. `--wait` 기본값은 0이고, config `ai.writeWait`이 있으면 그 값이다. 호스트 AI는 요청이 중요 값과 충돌해 Proposal을 쓰기 전에 유지하기로 했을 때 이것을
 실행하고, `--by`는 사람이 대화에서 유지를 말했을 때 그 이름과 말로만 쓴다.
 
 기록 형식은 [important-kept 스키마](../schemas/important-kept.schema.json)이고 상태는 읽을 때 정한다: 사람의 기록은 그 자체로
@@ -1927,7 +1939,7 @@ AI가 유지한 기록), `kept_by_person`(사람이 유지를 말한 기록. `te
 - `export`: 항상 JSON Lines(줄마다 압축 JSON 객체 하나)다. `--out`이면 파일에만 전부 쓰고 stdout에는 커서 줄 하나를 낸다.
 - `render --out`·`report --out`: 문서 본문은 파일에만 쓰고 stdout에는 `content`를 뺀 메타데이터에
   `contentOmitted: true`, `contentBytes`, `outputPath`를 더해 출력한다.
-- 큰 데이터 문서(`scan inventory`·`scan index`·`bulk scan`·`bulk index`·`bulk map`·`bulk status`·`bulk inflight`·`bulk split`·`bulk where`,
+- 큰 데이터 문서(`scan inventory`·`scan index`·`scan outline`·`bulk scan`·`bulk index`·`bulk map`·`bulk status`·`bulk inflight`·`bulk split`·`bulk where`,
   `bulk map --format markdown|html` 포함):
   `--out`을 주면 파일에만 전체를 쓰고 stdout에는 요약을 낸다. 요약은 배열과 `counts`·`git` 밖의 객체를 뺀 결과에
   `contentOmitted: true`, `omittedKeys`, `contentBytes`, `outputPath`를 더한 JSON이다(`bulk map` 문서 형식이면 `format`·`lang`도).
@@ -1961,10 +1973,12 @@ stdout/stderr의 JSON은 리다이렉트 환경과 로컬 문자 인코딩에 �
 | `recover` | `RECOVERY_REQUIRED`, `RECOVERY_CONFLICT` | false |
 | `recompile` | `STALE_REVISION`, `KEY_CONFLICT` | false |
 | `prepare_again` | `PRECONDITION_CONFLICT`, `APPROVAL_CONFLICT` | false |
-| `ask_person` | `NON_INTERACTIVE_APPROVAL`, `APPROVAL_REQUIRED`, `AI_DECIDES_OFF`, `AI_NOT_DECIDABLE` | false |
-| `fix_input` | `INVALID_INPUT`, `COMPILE_ERROR`, `GENERATED_DOC`, `GENERATED_DOC_EDITED`, `GENERATED_DOC_INVALID`, `PROPOSAL_ID_REUSED`, `AI_DECISION_MISMATCH`, `AI_DECISION_UNRECORDED`, `UNKNOWN_DECISION`, `UNKNOWN_CURSOR`, 그 밖의 `INVALID_*` | false |
+| `ask_person` | `NON_INTERACTIVE_APPROVAL`, `APPROVAL_REQUIRED`, `AI_DECIDES_OFF`, `AI_NOT_DECIDABLE`, `NON_INTERACTIVE_REVIEW`, `ANSWER_HUMAN_ONLY`, `MIGRATION_OFF`, `AUDIT_NOT_STARTED` | false |
+| `fix_input` | `INVALID_INPUT`, `COMPILE_ERROR`, `PROPOSAL_ID_REUSED`, `LOOP_REASON_REFUSED`, `TEST_RUN_NOT_EVIDENCE`, `COMMITTED_OUTSIDE`, `BASELINE_UNREADABLE`, `GENERATED_DOC`, `GENERATED_DOC_EDITED`, `GENERATED_DOC_INVALID`, `AI_DECISION_MISMATCH`, `AI_DECISION_UNRECORDED`, `UNKNOWN_DECISION`, `UNKNOWN_CURSOR`; 스캔 흐름의 `INFERRED_UNMARKED`, `ESTIMATE_NOT_DRAFT`, `INFERRED_OPEN_REMOVED`, `EVIDENCE_UNVERIFIABLE`, `EVIDENCE_NOT_FOUND`, `QUESTION_NOT_KEPT`, `QUESTION_DROPPED_UNANSWERED`, `OPEN_CONFLICT_REMOVED`, `ANSWER_INVALID`, `ANSWER_PLACEHOLDER`, `ANSWER_VIA_RELINK`, `ANSWER_NODE_NOT_IN_BATCH`, `ANSWER_OPERATION_CONFLICT`, `LEDGER_DECISION_UNCARRIED`, `LEDGER_REQUIRED`, `SKELETON_INVALID`, `SKELETON_UNCOVERED`, `SKELETON_UNCHECKED`, `SKELETON_UNSTATED`, `SKELETON_NODE_EDITED`, `SLOT_UNKNOWN`, `SLOT_LAYER_MISMATCH`, `SLOT_FILLED`, `SCAN_REFS_UNCHECKED`, `SCAN_REF_STALE`, `SETTLE_INVALID`, `SETTLE_MIXED`, `SETTLE_DUPLICATE_NODE`, `HOLD_MALFORMED`, `HOLD_TOO_LONG`, `HOLD_ON_CREATE`, `HOLD_ON_SETTLED`, `HOLD_ON_ESTIMATE`, `AUDIT_NOT_SAMPLED` | false |
 | `none` | `ALREADY_APPLIED` | false |
-| `inspect` | `STORE_ERROR`, `INTERNAL_ERROR`, 그 밖의 모든 코드 | false |
+| `inspect` | `STORE_ERROR`, `INTERNAL_ERROR` | false |
+
+위 표에 없는 코드는 `INVALID_`로 시작하면 `fix_input`, 그 밖은 모두 `inspect`다(둘 다 `retryable: false`).
 
 `RECOVERY_REQUIRED`·`RECOVERY_CONFLICT`는 멈춘 저널을 `txIds`·`erasureIds`로 밝히고 `nextArgv`에 `["inspan", "recover", <id>]`를 하나씩 담는다.
 완전 삭제(`er_`)가 먼저다(다른 복구보다 먼저 이어야 한다). `recover`는 `tx_`·`er_` ID를 모두 받는다. `apply`·`recover`·`change`의
@@ -1975,7 +1989,7 @@ ApplyResult가 `status: recovery_required`이면 `txIds: [transactionId]`가 붙
 `config migration`. `apply`·`recover`의 stdout은
 `apply-result.schema.json` 객체에 `next`·`observations`(해당할 때)·`exitCode`를 더한 것이다. 저장했다 다시 읽는 문서 출력(`get`, `context`,
 `compile`, `prepare`, `approve`, `rollback`, `delete`, `restore`, export 등)에는 붙지 않는다(`approve`는 prepare 출력의 해시를 본다).
-`OUTPUT_WRITE_FAILED`·apply 거부로 stdout에 결과가 함께 나오면 그 결과의 `exitCode`는 2다. 텍스트 출력에는 없다. 종료 코드 집합은 아래 표 그대로다.
+`OUTPUT_WRITE_FAILED`·apply 거부로 stdout에 결과가 함께 나오면 그 결과의 `exitCode`는 프로세스 종료 코드와 같은 2다(apply 거부의 원인이 `retryable`이면 75). 텍스트 출력에는 없다. 종료 코드 집합은 아래 표 그대로다.
 도움말·버전·argparse의 사용법 오류는 일반 텍스트다(사용법 오류는 종료 코드 64). 사용법 오류는 그 명령의 usage(모르는 인자도 최상위가 아니라 그 인자를 받은 하위 명령의 usage)와
 `<prog>: error: …` 뒤에 `hint:` 한 줄을 붙인다: 값 없는 `--project`는 앱 폴더를 주거나(`--project .`) 빼면 작업 폴더에서 찾는다는 것,
 없는 명령은 가까운 명령 이름과 `inspan --help`, 그 밖은 `<prog> --help`.
@@ -1989,13 +2003,13 @@ Broken pipe는 그대로 `STORE_ERROR`다.
 | 코드 | 의미 |
 | --- | --- |
 | 0 | 성공; 복구 명령에서 안전하게 rolled_back 된 경우도 성공 |
-| 1 | validate의 구조 검증 실패(`--fail-on warning`이면 경고도), `repair --check`가 깨진 레코드를 찾음, validate-proposal의 Proposal 오류, quality가 구조 오류로 not_checked, `render`(stdout)의 `validation.structural: failed`, implementation-check가 `incomplete`, `drift --fail-on warning`·`bulk drift --fail-on warning`에서 경고가 있음, `open-items --fail-on`으로 고른 범주에 항목이 있음(확인하지 않은 범주는 `draft`, 0), `artifact-observation record` 묶음에 기록하지 못한 파일이 있음, `render --doc|--docs`가 문서 하나라도 거부함(`status: partial|refused`), `change`의 Proposal 오류, `finish`·`fix`가 끝나지 않음(`needs_binding`·`needs_reason`·`observe_failed`·`open` 등) |
+| 1 | validate의 구조 검증 실패(`--fail-on warning`이면 경고도), `repair --check`가 깨진 레코드를 찾음, validate-proposal의 Proposal 오류, quality가 구조 오류로 not_checked, `render`(stdout)의 `validation.structural: failed`, implementation-check가 `incomplete`, `drift --fail-on warning`·`bulk drift --fail-on warning`에서 경고가 있음, `open-items --fail-on`으로 고른 범주에 항목이 있음(확인하지 않은 범주는 `draft`, 0), `artifact-observation record` 묶음에 기록하지 못한 파일이 있음, `render --doc\|--docs`가 문서 하나라도 거부함(`status: partial\|refused`. `GENERATED_DOC_CHANGED` 포함), `answers`의 draft 정리 입력에 거부된 Node가 있음(`refused`), `change`의 Proposal 오류, `finish`·`fix`가 끝나지 않음(`needs_binding`·`needs_reason`·`observe_failed`·`open` 등) |
 | 2 | 입력·승인·충돌·저장소 오류, apply 실패/rolled_back, `change`의 apply 거부(`apply_refused`), 복구 충돌, `OUTPUT_WRITE_FAILED`, 승인 미확인 |
 | 3 | `INTERNAL_ERROR`: 예상하지 못한 내부 오류(입력·저장소 오류가 아닌 `KeyError`·`TypeError` 포함). stderr JSON에 `type`(예외 이름)이 붙고 `INSPAN_DEBUG=1`일 때만 traceback을 추가로 출력한다 |
 | 4 | `change`가 승인이 필요해 prepare 뒤 멈춤(`status: approval_required`, `next`에 `apply --approve` 한 줄, `nextSteps`에 approve·apply 두 줄). `finish`·`fix`가 제출한 연결 변경이 승인을 기다릴 때도 같다(AI 결정 모드에서 AI가 결정할 수 있으면 결과에 `decideArgv`, `blockedOn`에 `ai_decision`). `finish`의 Edge 결정은 멈추지 않고 `waitingOnPerson`에 남는다(AI가 결정할 수 있으면 그 항목에 같은 finish 호출에 AI 결정을 더한 `decideArgv`) |
 | 5 | `apply`·`change --observe`가 적용은 했지만 관찰 일부·전부를 기록하지 못함(`observations.status`가 `partial`·`failed`) |
 | 64 | argparse 사용법 오류(모르는 명령·옵션, 빠진 인자, 허용되지 않는 값, 함께 쓸 수 없는 옵션). 오류 봉투 없이 usage와 `hint:` 줄만 일반 텍스트로 낸다 |
-| 75 | 같은 명령을 그대로 다시 실행하면 되는 오류(`retryable: true`: `STORE_BUSY`, `GENERATED_DOC_CHANGED`, `AUDIT_SAMPLE_MOVED`). 적용된 것은 없다. `change`의 `apply_refused`도 원인이 이 코드면 75다(써 둔 `.plan.json`이 다시 실행을 막으면 `--replace`) |
+| 75 | 같은 명령을 그대로 다시 실행하면 되는 오류(`retryable: true`: `STORE_BUSY`, `AUDIT_SAMPLE_MOVED`). 거부된 단계는 적용하지 않았다. 단 `finish`·`fix`는 단계(연결 `change`, 관찰, 테스트 기록, `finish`의 Edge 결정 `change`)를 따로 쓰므로 앞 단계가 이미 적용·기록된 뒤 75로 끝날 수 있고, 안쪽 `change` 제출이 거부되면 stdout은 `finish`·`fix` 결과가 아니라 그 `change_result`다. `change`의 `apply_refused`도 원인이 이 코드면 75다(써 둔 `.plan.json`이 다시 실행을 막으면 `--replace`) |
 | 130 | `INTERRUPTED`: Ctrl-C로 중단 |
 | 141 | stdout이 먼저 닫힘(파이프). 오류 봉투 없음 |
 
@@ -2114,4 +2128,4 @@ Compiler의 link/unlink/update_edge Proposal은 기존 `compile → prepare → 
 
 ## 스캔 설계와 답·정리·감사
 
-`scan outline`, `answers`, `config migration`, `audit start|record`는 [스캔 설계 작업 흐름](scan-workflow.md)의 진입점이다. `answers`는 질문의 `items` 입력 또는 draft의 `settle` 입력을 받아 Proposal을 만들며, `--out`은 `.inspan/` 밖의 새 파일이다. 질문에는 `--max-answers`, 정리에는 `--max-ops`·`--drop-stale`를 쓴다. `open-items --fail-on scan|cutover`는 각 단계의 완료 조건을 검사한다.
+`scan outline`, `answers`, `config migration`, `audit start|record`는 [스캔 설계 작업 흐름](scan-workflow.md)의 진입점이다. `answers`는 질문의 `items` 입력 또는 draft의 `settle` 입력을 받아 Proposal을 만들며, `--out`은 `.inspan/` 밖의 새 파일이다. 질문에는 `--max-answers`·`--proposal-id`(만들 Proposal의 `proposalId`. 없으면 답한 항목·대상 Node revision·AI에서 계산한 `prop_ans_<16자>`), 정리에는 `--max-ops`·`--drop-stale`를 쓴다(다른 모드의 옵션은 `INVALID_INPUT`). `open-items --fail-on scan|cutover`는 각 단계의 완료 조건을 검사한다.

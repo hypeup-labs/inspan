@@ -60,7 +60,7 @@ inspan open-items --no-ledger --fail-on any
 ### 누가 하는가(`owner`)
 
 항목마다 `owner`(`human`·`ai`)가 붙는다(`open_items.owner`). 범주와 항목의 상태, 승인 모드만으로 정하고 새로 판정하지 않는다.
-판단이 필요한 항목(`unreviewed`, `stale` 중 `state`가 `unreviewed`·`stale`인 것, `edges`, `lag`)은 그 Node 층의 승인 모드를 따른다.
+판단이 필요한 항목(`unreviewed`, `stale` 중 `state`가 `unreviewed`·`stale`인 것, `edges`, `lag`, `drafts`)은 그 Node 층의 승인 모드를 따른다.
 모드는 Apply와 같은 규칙이다: 층마다 `approval.layerModes`, 없으면 `defaultMode`이고, Edge는 두 끝 Node 중 엄격한 쪽,
 Node가 없으면 `defaultMode`다. 이런 항목에는 `approvalMode`와 `askWhenUnclear`도 붙는다.
 
@@ -82,7 +82,7 @@ Node가 없으면 `defaultMode`다. 이런 항목에는 `approvalMode`와 `askWh
 | `docs`의 `edited` | 없음 | `human`(AI 결정 모드면 `ai`) | 없음 | 손편집은 편집한 사람의 의도일 수 있다. 결정한 내용을 Node Proposal로 옮길지, 이유를 남기고 버릴지 사람이 정한다 |
 | `docs`의 나머지 | 없음 | `ai` | 없음 | `render --doc`으로 다시 쓴다. `invalid`·`orphan`은 Artifact나 View를 고치는 Proposal을 준비한다 |
 | `unguarded` | 없음 | `ai` | 없음 | `content.checks`를 더하는 `update_node` Proposal을 준비하거나, 테스트 코드를 쓰고 confirmed `verifies`로 잇는다 |
-| `scan` | 미충족·초과 slot, 미정리 slot, 덮이지 않은 폴더, 미완료·미연결 batch, 장부 분기·전달되지 않은 AI 판단 | 행의 batch·slot 작업 명령 |
+| `scan` | 없음 | `ai` | 없음 | 행의 `next`(batch·slot 작업 명령)를 실행한다 |
 
 AI 몫이라도 모델을 바꾸는 Proposal의 승인과 적용은 승인 정책을 따른다. `--fail-on`은 `approvalMode`·`askWhenUnclear`를 읽지 않고,
 `--owner`를 함께 줄 때만 `owner`를 읽는다(그 owner의 항목만 센다).
@@ -264,10 +264,11 @@ Node를 바꾼 ChangeSet의 확인마다), `severity: error`인 규칙 검사가
 항목은 파일 항목(경로, 같으면 종류 순서)이 먼저이고 ChangeSet 항목(최신 먼저)이 뒤다. 테스트 실행 기록은 한 번 읽어
 ChangeSet별로 나눈다.
 
-- 파일 항목 필드: `path`, `kind`(`unregistered_change`·`stale_observation`), `artifactId`, `state`(관찰 상태),
+- 파일 항목 필드: `path`, `kind`(`unregistered_change`·`stale_observation`·`unbound_file`·`rule_violation`, `CHANGED_FILE_ERRORS`), `artifactId`, `state`(관찰 상태),
   `role`(drift의 파일 역할), `staleReasons`, `changeSetId`(그 오류로 실패하는 가장 최근 확인의 ChangeSet), `next`. 등록되지
-  않은 파일은 `artifactId`·`state`가 null이고 `staleReasons`가 비었으며, 관찰이 낡은 파일은 `role`이 null이다. 관찰이 낡은 파일의
-  `next`는 같은 파일의 `code` 항목 명령(다시 관찰하면 두 범주가 함께 풀린다)이고, 등록되지 않은 파일의 `next`는 `changeSetId`의
+  않은 파일은 `artifactId`·`state`가 null이고, 관찰이 낡은 파일은 `role`이 null이며, binding이 없는 파일은 `state`가 null이고,
+  규칙 hit은 `state`·`role`이 null이다. 관찰이 낡은 파일 말고는 `staleReasons`가 비었다. 관찰이 낡은 파일의
+  `next`는 같은 파일의 `code` 항목 명령(다시 관찰하면 두 범주가 함께 풀린다)이고, 나머지 셋의 `next`는 `changeSetId`의
   `inspan implementation-check <chg>`다. 등록은 그 파일을 구현하는 Node에 연결한 `create_artifact` Proposal로 한다.
 - ChangeSet 항목 필드: `changeSetId`, `occurredAt`, `errors`·`warnings`(`implementation-check`의 `summary`와 같은 전체 수),
   `errorKinds`(바뀐 파일 자체의 것을 뺀 오류의 종류별 수, 이름순), `changedFileErrors`(그 확인의 바뀐 파일 오류 수. 위 파일
@@ -474,7 +475,7 @@ AI 경로를 제공한다. `decisions` 확인과 기존 `important` 유지 기�
 `keptIds`, `latest`(가장 최근 기록: `id`·`keptBy`·`keptByKind`·`keptAt`·`asked`·`requestedChange`·`requestedValue`·`reason`·`refs`·`state`),
 `choice`(사람이 고를 것: `KEY PATH: keep <value> ("why") or change it to <requested>`), `decidedBy: the person`, `keepArgv`(사람의 유지를 기록하는 줄),
 준비 파일이 남아 있으면 `personArgv`·`applyArgv`(사람의 동의를 기록하고 적용하는 줄), 없으면 `changeHow`, `kind: kept`, `next`(`keepArgv`를
-한 줄로), `owner: human`. decider와 상관없이 사람 몫이고(AI가 결정하지 않는다) 루프·머지 게이트는 고르지 않고 `--fail-on important`와 `any`가 고른다.
+한 줄로), `owner: human`. decider와 상관없이 사람 몫이고(AI가 결정하지 않는다) 루프·머지 게이트는 고르지 않고 `--fail-on important`, `cutover`, `any`가 고른다.
 범주는 맨 앞에 있어 텍스트와 `--summary`의 첫 줄에 온다. 사람이 유지를 말하거나(`important keep --by`) 그 값을 바꾸는 사람의 승인이
 적용되거나 표시가 없어지면 빠진다. 기록을 읽을 수 없으면 `not_checked`(`IMPORTANT_KEPT_UNREADABLE`)다.
 
@@ -494,8 +495,8 @@ GUI 검토 탭 중 하나로 하며, 어느 쪽도 `finish`를 막지 않는다.
 
 결정적이다. ChangeSet은 `inspan log`처럼 최신이 먼저(같은 시각이면 ID 역순)이고, 한 ChangeSet의 영향 후보는 Node ID
 순서다. 파일은 경로(같으면 Artifact ID, `implementation`에서는 종류) 순서, Edge는 ID 순서다. `implementation`은 파일 항목
-다음에 ChangeSet 항목, `coverage`는 파일 항목 다음에 Node 항목(층·key)이다. 범주는 항상 `important`, `questions`, `unreviewed`, `stale`, `code`,
-`implementation`, `coverage`, `tests`, `rules`, `unguarded`, `conflicts`, `edges`, `deferred`, `pending`, `edits`, `decisions` 순서다. 준비된 요청은 최신 수정 시각부터다. 장부 질문은 `stale`, `open`(차단 질문 먼저), `carried` 순서이고 그 안에서 장부의 batch 순서다. 충돌 기록은 층·key, 그 안에서 충돌 ID 순서다.
+다음에 ChangeSet 항목, `coverage`는 파일 항목 다음에 Node 항목(층·key)이다. 범주는 항상 `important`, `questions`, `estimates`, `unreviewed`, `stale`, `code`, `lag`, `docs`,
+`implementation`, `coverage`, `tests`, `rules`, `unguarded`, `scan`, `conflicts`, `drafts`, `edges`, `deferred`, `pending`, `edits`, `decisions`, `migration` 순서다(`open_items.CATEGORIES`). 준비된 요청은 최신 수정 시각부터다. 장부 질문은 `stale`, `open`(차단 질문 먼저), `carried` 순서이고 그 안에서 장부의 batch 순서다. 충돌 기록은 층·key, 그 안에서 충돌 ID 순서다.
 
 ## 파일을 쓰는 `next`
 
@@ -537,6 +538,8 @@ ChangeSet 수라, 초안을 제출하면(ChangeSet이 하나 더 커밋되면) �
     "conflicts": {"status": "checked", "items": []},
     "edges": {"status": "checked", "items": []}
   },
+  "decider": "person",
+  "aiScope": "standard",
   "scope": {"completedChangeSets": 12, "revertedChangeSets": 1, "impactCandidates": 9, "erasedEvidence": 0, "supersededReviews": 0,
             "registeredFiles": 4, "openConflicts": 0, "suggestedEdges": 0, "openQuestions": 0, "managed": false},
   "authority": "report_only",
@@ -558,6 +561,7 @@ ChangeSet 수라, 초안을 제출하면(ChangeSet이 하나 더 커밋되면) �
   읽지 못하면 세 수는 `null`이며 빈 알림으로 단정하지 않는다. 원본 `categories.decisions.items`와 사람의 확인 기록은 그대로다.
 - `status`: `open`(`total` > 0), `clear`(모든 범주를 확인했고 항목 없음), `not_checked`(항목은 없지만 확인하지 않은 범주가 있음).
   이 값은 통지를 포함하는 전체 보고서 상태다. 처리할 일의 유무는 `activity.status`로 구분한다.
+- `decider`·`aiScope`: Core가 인정한 결정자(`person`|`ai`)와 유효한 AI 결정 범위(`standard`|`all`)다([AI 결정 모드](#ai-결정-모드)).
 - `scope`: 완료 ChangeSet 수, 되돌려진 committed ChangeSet 수, 읽은 영향 후보 수, `erased_evidence` 수, 등록 파일 수, 열린 충돌 기록 수, suggested Edge 수, 장부 질문 수, managed 프로젝트 여부.
 - `digest`: 남은 항목의 정체(범주마다 `status`, 항목마다 `changeSetId`·`nodeId`·`artifactId`·`path`·`kind`·`state`·`edgeId`·`conflictId`·`batchId`·`questionId`·`checkId`·`hitCount`·`runId`·`regression` 등)를
   정렬해 sha256한 앞 16자다. 두 번 실행한 결과의 `digest`가 같으면 그 사이 남은 일이 바뀌지 않은 것이다(반복 작업의 진척 확인).
@@ -579,7 +583,8 @@ ChangeSet 수라, 초안을 제출하면(ChangeSet이 하나 더 커밋되면) �
 
 - 범위: 그 작업의 ChangeSet(마무리한 ChangeSet, 첫 호출의 `--include-change`로 포함한 ChangeSet, bind·Edge ChangeSet), 관찰·연결한 파일, 바꾼 Node.
 - `unreviewed`·`stale`은 범위의 ChangeSet 항목만, `code`·`implementation`·`coverage`의 파일 항목은 범위 파일만, 그 밖의 항목(Node·ChangeSet 항목,
-  `tests`, `conflicts`, `deferred`)은 범위의 ChangeSet이나 Node 것만 범위에 든다. `questions`, `edges`, `unguarded`는 들지 않는다.
+  `tests`, `conflicts`, `deferred`)은 범위의 ChangeSet이나 Node 것만 범위에 든다. `questions`, `estimates`, `scan`, `drafts`, `migration`, `edges`, `unguarded`, `decisions`는
+  들지 않는다(`scope_gate.UNSCOPED`).
   `lag`는 바꾼 Node, 범위 파일에 binding된 Node(`scope_gate.lag_bound`, `boundNodeIds`: `lag`만 센다)의 항목이거나 `lastSeenPaths`가 범위 파일과
   겹치는 항목이다. 그래서 `fix --why`로 끝내는 작업도 제 Node에 지연이 남으면 통과하지 못한다.
   `docs`는 `nodeIds`가 바꾼 Node와 겹치거나 경로·Artifact가 범위인 항목이다. 그래서 View Node를 바꾼 `finish`는 그 생성 문서를 다시 쓸 때까지 `done`이 아니다.
@@ -591,9 +596,9 @@ ChangeSet 수라, 초안을 제출하면(ChangeSet이 하나 더 커밋되면) �
 CLI 출력만 바꾼다(`open_items.fold_report`). `counts`, `owners`, `digest`, `itemKeys`, `gate`는 접기 전 전체 보고서의 값이다. GUI와 `finish`는
 Core 함수를 직접 불러 모든 항목을 받는다.
 
-- 접기: `questions`, `code`, `lag`, `docs`, `unguarded`, `edges`(`FOLDABLE`)의 항목이 10개(`FOLD_AT`)를 넘으면 앞 5개(`FOLD_ROWS`)만 남기고 범주에
-  `folded: {total, shown, by, details}`를 붙인다. `by`는 전체 항목의 분포다: `code`·`docs`는 `state`별, `lag`는 층별, `unguarded`는 `type`별, `edges`는 `type`별과 층 쌍(`layers`, `L3->L2`)별,
-  `questions`는 `state`별과 `blocking`별. `details`는 전부 보이는 명령(`inspan open-items --category code --details`)이다. JSON과 텍스트 모두 접는다.
+- 접기: `questions`, `estimates`, `code`, `lag`, `docs`, `unguarded`, `scan`, `drafts`, `edges`, `migration`(`FOLDABLE`)의 항목이 10개(`FOLD_AT`)를 넘으면 앞 5개(`FOLD_ROWS`)만 남기고 범주에
+  `folded: {total, shown, by, details}`를 붙인다. `by`는 전체 항목의 분포다(`fold_by`): `code`·`docs`는 `state`별, `lag`는 층별, `unguarded`는 `type`별, `edges`는 `type`별과 층 쌍(`layers`, `L3->L2`)별,
+  `scan`·`migration`은 `kind`별, `drafts`는 `state`별과 층(`layer`)별, `questions`·`estimates`는 `state`별과 `blocking`별. `details`는 전부 보이는 명령(`inspan open-items --category code --details`)이다. JSON과 텍스트 모두 접는다.
 - AI 활동 알림은 기본 텍스트에서 전체·주의·일반 수와 상태별 수를 요약하고 주의 기록을 5개까지 보인다. 현재 기록을 먼저, 같은 상태 그룹에서는 최신 기록부터 고른다. 일반 알림은 반복 행으로 펼치지 않는다.
   `--category decisions` 또는 `--details`는 전체 행을 보이며, JSON의 원본 `decisions.items`는 기본 출력에서도 유지한다. 중요한 변경은 superseded여도 주의 기록이다.
 - `--details`: 접지 않는다.
@@ -644,7 +649,7 @@ ChangeSet 항목은 `<chg> [incomplete: node_without_code 1]`이다. `coverage`�
 ## `--fail-on`과 종료 코드
 
 `--fail-on`은 범주 이름(`questions`, `unreviewed`, `stale`, `code`, `lag`, `docs`, `implementation`, `coverage`, `tests`, `rules`, `unguarded`, `conflicts`, `edges`, `deferred`, `pending`, `edits` 등 `open_items.CATEGORIES`),
-게이트 별칭 `loop`·`merge`(`GATE_ALIASES`, 아래)와 `any`(모두)를 받는다. 쉼표로 묶거나 여러 번 줄 수 있다.
+게이트 별칭 `loop`·`merge`·`scan`·`cutover`(`GATE_ALIASES`, 아래)와 `any`(모두)를 받는다. 쉼표로 묶거나 여러 번 줄 수 있다.
 모르는 이름이나 빈 값은 아무것도 읽기 전에 `INVALID_INPUT`이다. `gate.status`는 셋 중 하나다.
 
 ### 루프 게이트와 머지 게이트
@@ -682,13 +687,14 @@ managed 프로젝트에서는 `draft`가 아니라 `failed`나 `passed`다(manag
 | 0 | 보고 성공. `--fail-on`이면 고른 범주에 항목이 없음(`passed` 또는 `draft`) |
 | 1 | `--fail-on`으로 고른 범주에 항목이 있음(`failed`). 결과는 stdout에 그대로 나온다 |
 | 2 | 입력·저장소·모델 오류(stderr의 `{"error": {code, message}}`) |
+| 75 | 잠금(`STORE_BUSY`)처럼 같은 명령을 그대로 다시 실행하면 되는 오류(`retryable: true`) |
 
 ```bash
 # CI: 남은 일이 하나라도 있으면 실패. Git을 읽지 못하면 implementation은 확인하지 않고 draft로 보고한다
 inspan open-items --fail-on any --base origin/main --format json > open-items.json
 # managed 프로젝트의 루프 게이트(인계 전): 낡은 관찰, 설계 지연, 낡거나 손편집한 생성 문서, 구현 확인 오류, 등록·연결이 빠진 코드, 실패한 테스트 실행, Core 밖 편집이 있으면 실패
 inspan open-items --fail-on loop
-# 머지 게이트(`inspan guard ci`가 워크플로에 넣는 단계): 루프 게이트에 열린 충돌, 사후 검토, 규칙 hit까지
+# 머지 게이트(`inspan guard ci`가 워크플로에 넣는 단계): 루프 게이트에 질문, 열린 충돌, 사후 검토, 규칙 hit, 정리가 밀린 draft(`due`·`hold_expired` 등)까지
 inspan open-items --fail-on merge --no-ledger
 ```
 
@@ -751,8 +757,8 @@ ChangeSet마다의 저널 검사(`ReviewStatus.status` → `committed_snapshot` 
   `/api/open-items`를 따로 읽는다(`with_open_items`는 보고서와 저장한 보고서의 최신 여부 계산만 켠다). [보고서 계약](report.md)
 - `inspan gui`의 연결 탭 Home과 전체 플로우 탭이 같은 「남은 일」 카드(`open-items.mjs`)를 그린다. 남은 일의 출처는 이 명령 하나다.
   - `GET /api/open-items`: `result`는 이 JSON에서 범주의 `items`·`next`를 뺀 것(원본 수, `status`, `owners`, `activity`, `notifications`, 범주의 상태·까닭·범위)이고,
-    알림을 뺀 작업은 `work.human`·`work.ai`에 `{total, offset, byCategory, folded, listed, rows}`로 각 10행까지 싣는다. 한 묶음에서 `questions`·`code`·`lag`·`docs`·`unguarded`·`edges`
-    항목이 10개를 넘는 범주는 `folded`의 한 항목 `{category, total, by, details, next}`가 되고 그 행은 `rows`에 넣지 않는다(`listed`는 접지 않은 행 수).
+    알림을 뺀 작업은 `work.human`·`work.ai`에 `{total, offset, byCategory, folded, listed, rows}`로 각 10행까지 싣는다. 한 묶음에서 `FOLDABLE` 범주(`questions`·`estimates`·`code`·`lag`·`docs`·`unguarded`·`scan`·`drafts`·`edges`·`migration`)
+    중 항목이 10개를 넘는 범주는 `folded`의 한 항목 `{category, total, by, details, next}`가 되고 그 행은 `rows`에 넣지 않는다(`listed`는 접지 않은 행 수).
     `?who=human|ai&offset=N`이면 그 묶음만 50행씩, `&category=NAME`을 더하면 그 범주만이다
     (`offset`이나 `category`만 주면 `INVALID_INPUT`). 기본 `notificationItems{total, listed, offset, rows}`는 주의 알림을 10행까지 따로 싣고,
     `?who=human&category=decisions&offset=N`은 일반 알림도 포함해 읽지 않은 전체 알림을 읽는다. 알림 행의 명령은 전체 기록 조회이며 읽음 처리를 하지 않는다. 질문은 서버의 장부(`--ledger`로 준 것이나 따라가는 것)에서 캐시한 출처 지도로 읽는다(CLI와 같은 행).

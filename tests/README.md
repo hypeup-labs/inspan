@@ -854,7 +854,7 @@ open-items `pending`과 `CHANGESET_PENDING_APPROVAL`의 사람 줄이다. `Ignor
 | 조회가 실행 상태를 바꾸지 않는다 | 모든 파일·prepare 요청 바이트 보존, 경고가 있어도 기존 Autonomous Apply 가능, 다른 프로세스 잠금·미완료 트랜잭션 차단 |
 | 연결 변경 후 실제 상태를 다시 읽는다 | 명시적 연결·필드 변경 후 해당 경고 해소, rollback·휴지통 삭제·복원·완전 삭제 후 live 대상만 검사 |
 | 같은 입력은 같은 보고를 만든다 | 파일 입력 순서에 무관한 findings·구조 오류·순환 경고, 기준 해시·revision·Pointer, 결과와 출력 Schema 일치 |
-| CLI도 같은 계약이다 | 빈 모델·전체/Node 필터, 경고 0·구조 오류 1·잘못된 입력/잠금 2, 명시적 Proposal 수정 뒤 재조회, 앱 파일 보존 |
+| CLI도 같은 계약이다 | 빈 모델·전체/Node 필터, 경고 0·구조 오류 1·잘못된 입력 2·잠금(`STORE_BUSY`) 75, 명시적 Proposal 수정 뒤 재조회, 앱 파일 보존 |
 | suggested만 있는 Node는 경고가 아니다 | `node.suggested_only`(info)와 `node.unconnected`(warning) 분리, suggested binding 비포함, confirmed 전환 후 해소, `summary`의 confirmed/suggested Edge 수와 severity별 개수 |
 | 카탈로그 밖 type은 권고 경고다 | `schemas/type-catalog.json`의 레이어별 목록 대조, `node.unknown_type`은 `/type` 경로의 warning, 구조 검증과 `reported` 상태는 그대로 |
 
@@ -981,7 +981,8 @@ Core의 Git 조회는 사용자 Git 설정을 따르므로 [_paths.py](_paths.py
 ## Agent 지침과 CLI의 일치
 
 [test_agent_docs.py](test_agent_docs.py)는 `README*.md`·`CONTRIBUTING.md`·`docs/*.md`·`adapters/*.md`·`agents/*.md`·`guide/**/*.md`·저장소 진입 지침·스킬의
-본문 코드 조각과 펜스의 `inspan …` 명령마다 하위 명령이 있고 `--옵션`이 가장 깊이 닿은 파서나 프로그램 전역 옵션에 있는지 본다(`DocumentCommandTests`). 주석과 `&&`·`;`·` | ` 뒤는 자르고,
+본문 코드 조각과 펜스의 `inspan …` 명령마다 하위 명령이 있고 `--옵션`이 가장 깊이 닿은 파서에 있는지 본다(`DocumentCommandTests`). 프로그램 전역 옵션(`--project`·`--wait`)은
+첫 하위 명령 앞에서만 인정한다: 그 옵션이 없는 명령 뒤에 두면 argparse가 거부한다(종료 64). argparse 전에 단어를 받는 `hook git-post-merge`의 `--project`는 `SELF_PARSED`에 둔다. 주석과 `&&`·`;`·` | ` 뒤는 자르고,
 `a/b`는 대안, `<id>`·`…` 자리표시 뒤는 판단하지 않는다. `--` 뒤는 외부 테스트 명령의 인자이므로 Inspan 옵션 검사에서 제외한다. 없다고 적은 명령(`inspan plan`)은 `ABSENT_COMMANDS`에 두고 실제로 없는지 확인한다.
 `DocumentLinkTests`는 같은 파일들의 상대 링크(코드 밖)가 있는 파일을 가리키는지 본다.
 `guide/en/`과 `guide/ko/`의 Markdown 파일 구성이 같은지, 가이드의 GitHub `blob/main` 소스 링크가 현재 체크아웃의 파일을 가리키는지도 검사한다.
@@ -991,6 +992,12 @@ Core의 Git 조회는 사용자 Git 설정을 따르므로 [_paths.py](_paths.py
 `agents/`·`adapters/`의 명령이 값을 받는 옵션을 값 없이 적지 않는지(`missing_values`: 세션이 `--project`를 그대로 베껴 쓴 사용법 오류),
 brief가 Node를 key로 읽으라 하고 모델 전체의 `list`/`edges --details`를 권하지 않는지도 본다.
 지침 본문의 의미나 LLM의 준수 여부는 검증하지 않는다.
+
+[test_doc_constants.py](test_doc_constants.py)는 문서·Agent 지침·스킬이 산문으로 옮겨 적은 코드 값이 코드와 같은지 본다. `PINS`의 각 행은 한 문장(파일과 정규식)과
+그 값(`open_items.CATEGORIES` 순서, `FOLDABLE`, `scope_gate.UNSCOPED`, `CHANGED_FILE_ERRORS`, `GATE_ALIASES`, `finish.BLOCKED_ON` 순서, `approval.DEFER_BLOCKS`·`NOT_DECIDABLE`·`DEFAULT_EXPLICIT_RISKS`,
+prepared-apply 스키마의 `humanTerminal` 값)을 묶고, 문장이 사라지거나 값이 빠지면 실패한다. 문서에 쉼표로 적은 범주 목록(`code,implementation,…`)은 게이트 값이나
+`merge`에서 `loop`를 뺀 값 중 하나여야 한다. `docs/cli.md`의 종료 코드 표에 모든 상태(64 `USAGE_ERROR`, 75 `RETRY_LATER` 포함)가 있는지,
+`init` 프리셋 표가 `project.INIT_PRESETS`와 같은지, hook 권한 규칙 수가 `PERMISSION_DENY`와 같은지도 본다.
 
 [test_delegation_guidance.py](test_delegation_guidance.py)는 코드 위임 규칙이 전달 경로마다 있는지 본다
 (`DelegationRuleTests`: implementation의 `delegation` 구역·brief, 공통 규칙의 `evidence-basis`·`conflicts`, 관리 블록, 문서의 링크.

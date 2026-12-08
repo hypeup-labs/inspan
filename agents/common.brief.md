@@ -38,7 +38,7 @@ host's and user's explicit instructions come first. `(id)`: the section with the
   A file starting `<!-- inspan:generated` (after any frontmatter) is a View's rendering: read it, never edit
   it; change the Nodes by Proposal, then `inspan render --doc PATH` (`generated-docs`).
 - `basis`: stated → explicit; concluded → `inferred`: draft + open `x-inferred` (qi_, guess, question, blocking);
-  `all`, unconfirmable: add it resolved by `ai:NAME`, source `proposal:<id>#<opId>` (`evidence-basis`).
+  `ai-decides`, unconfirmable: add it resolved by `ai:NAME`, source `proposal:<id>#<opId>` (`evidence-basis`).
 - Follow confirmed/draft; estimate is reference. If code differs, report its question; do not edit its design.
 - Answer questions/estimates/conflicts with `inspan answers` (`answers`).
 - Drafts you make/reopen: promote on the tests' call, `inspan finish <chg> --ran <code> --output <file> --settle promote`

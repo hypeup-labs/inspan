@@ -30,6 +30,7 @@ Config의 선택 필드 `approval.requiresExplicitApprovalForOperations`에 명�
 | `node.delete`, `node.restore` | 일반 휴지통 삭제, 선택 복원 또는 rollback의 Node 복원 |
 | `node.split`, `node.merge` | 검증한 `restructuring` 배정 계약이 있는 분할·병합 |
 | `node.erase` | 별도 `delete --permanent` 흐름의 완전 삭제 |
+| `node.hold` | Node 생성·수정이 보류(`content.x-draftHold`)를 더하거나 바꾸거나 지움 |
 | `edge.create`, `edge.update`, `edge.delete` | 모든 상태의 Edge 생성·수정·삭제 |
 | `edge.confirm` | 확정 Edge 생성 또는 미확정 Edge의 확정 |
 | `view.create`, `view.update`, `view.delete` | View 생성·수정·삭제 |
@@ -42,7 +43,7 @@ Config의 선택 필드 `approval.requiresExplicitApprovalForOperations`에 명�
 승인과 적용을 한 번에 하는 `inspan apply <prepared.json> --approve`([CLI](cli.md#apply---approve))로 승인한다.
 유효한 AI 범위 `all`에서는 같은 요청을 `approve --ai`로 승인할 수 있다. 명시 승인을 없애는 것이 아니라 승인 주체를 위임하는 설정이다.
 
-20개 고정 값만 허용하며 중복·와일드카드·임의 문자열은 Schema에서 거부한다.
+21개 고정 값만 허용하며 중복·와일드카드·임의 문자열은 Schema에서 거부한다.
 작업별로 Strict/Balanced/Autonomous 모드를 덮어쓰지는 않는다.
 추가 승인 목록은 모드·위험 정책의 우선순위와 자동화 경계를 바꾸지 않는다.
 
@@ -189,7 +190,7 @@ Node의 `content.x-important` 항목(사람이나 출처가 유지하라거나 �
   `--non-interactive`를 `INVALID_INPUT`으로, `--non-interactive` 없는 TTY 밖 실행을 `NON_INTERACTIVE_APPROVAL`로 거부한다(메시지에 사람 줄).
 - 사람의 결정 전까지 값은 그대로이고, 바꾸지 않고 유지한 사실이 기록으로 남는다(`change`의 종료 4가 자동으로, Proposal 전이면
   `inspan important keep`). 사람의 유지나 승인된 적용이 해소한다([important](cli.md#중요-값과-유지-기록-important)).
-- `standard`에서 승인 정책을 약하게 바꾸는 요청(`humanTerminal`)과 repair는 터미널 승인(`interactive_tty`)만 받는다.
+- `standard`에서 `humanTerminal`이 붙은 요청(승인 정책 약화, 골격 변경, 답 없는 사람 소유 질문 제거, migration 설정)과 repair는 터미널 승인(`interactive_tty`)만 받는다.
 - `standard`에서 apply(`important_approval_refusal`)는 `approvedVia: ai_decision`도 `AI_NOT_DECIDABLE`로 거부한다.
 - 유효한 `all` 범위에서는 `approve --ai`·`change --ai-decide`로 중요 값의 변경을 승인한다. `ai:<이름>`·이유·근거와 승인 범위를
   기록하며 사람의 동의를 꾸미지 않는다. `importantChanges`, 요청 해시, 변경 전 정책 검사와 명시적 거절은 그대로 유지한다.
@@ -261,10 +262,13 @@ Config 선택 필드 `approval.deferReview`로 켠다. 없으면 승인이 필�
 | `external_deploy`, `schema_migration` | 해당 위험 |
 | `destructive_change`, `weakens_rule` | `destructive: block`일 때 |
 | `important_change` | 중요 값(`x-important`)을 깨는 변경 |
+| `skeleton_change` | 골격(`x-skeleton`) 변경, 또는 `skeleton:` 참조 없이 slot 채우기 |
 | `repair` | repair 요청(`alwaysExplicit`) |
 | `config_change` | Config 연산 (loop 모드 자체 변경 포함) |
 | `restructuring` | 분할·병합, 또는 분류되지 않은 연산 |
 | `queue_full` | 열린 항목이 `maxOpen`에 닿음 |
+| `owner_human` | `owner: human` 질문(`x-inferred`)의 해결(새로 resolved로 쓴 항목 포함), 또는 답 없이 그 질문을 없앰(항목·담당 제거, Node 삭제·deprecated·분할·병합) |
+| `last_verifies` | deprecated가 아닌 Node가 마지막 confirmed `verifies` binding을 잃음 |
 
 완전 삭제(erasure)는 미루지 않는다. 사람이 `apply --approve`나 GUI 승인 대기 카드로 승인해 적용한 요청은
 `approved`로 기록되어 큐에 들어가지 않는다.
@@ -318,9 +322,11 @@ inspan init --preset loop
 
 Core도 같은 가드를 둔다. 승인 정책을 약하게 바꾸는 Config 변경(`approval.terminal_settings`)에는
 `approvalRequirement.humanTerminal`이 붙는다. 값은 `approval.deferReview`(켜기, `maxOpen` 올리기, `destructive` block→defer),
-`approval.decider`(`ai`로), `approval.policy`(기본·층 모드 낮추기, `requiresExplicitApprovalFor`·`requiresExplicitApprovalForOperations`에서
-항목 빼기)다. 이 요청은 어느 모드에서나 `required: true`이고(모든 층이 autonomous이고 명시 위험 목록이 비어도), `requiredBy`에
-`human_terminal` 규칙이 든다. `standard`에서는 Apply가 `approvedVia: interactive_tty` 승인만 받는다(`APPROVAL_REQUIRED`).
+`approval.decider`(`ai`로), `approval.aiScope`(`all`로), `approval.policy`(기본·층 모드 낮추기, `requiresExplicitApprovalFor`·`requiresExplicitApprovalForOperations`에서
+항목 빼기), `approval.drafts`(`graceChangeSets`·`maxHoldChangeSets` 올리기)다. Core는 같은 필드에 `migration`(config `migration`의 모든 변경),
+`skeleton`(골격 변경, `skeleton_change`), `x-inferred.owner`(답 없이 열린 `owner: human` 질문이나 그 담당을 없앰)도 넣는다.
+`approval.important`는 저널에 커밋된 요청에 든 값을 읽기만 하고 Core가 붙이지 않는다. 이 요청은 어느 모드에서나 `required: true`이고(모든 층이 autonomous이고 명시 위험 목록이 비어도), `requiredBy`에
+`human_terminal` 규칙이 든다(`skeleton`은 `skeleton_change` 규칙). `standard`에서는 Apply가 `approvedVia: interactive_tty` 승인만 받는다(`APPROVAL_REQUIRED`).
 `approve --non-interactive`와 GUI 승인은 대체하지 못한다. 유효한 범위가 이미 `all`이면 같은 Config 요청을 AI가 이유·근거와 함께
 승인할 수 있다. 새로 설정하는 `all`은 그 요청 자체를 승인하지 못하며 변경 전 정책으로 판단한다.
 새로 켜는 `on`은 `{maxOpen: 25, destructive: block}`에서 시작하고 준 옵션만 바꾼다.
@@ -370,8 +376,8 @@ inspan config ai-decides off
   이미 유효한 `all`에서 요청한 후속 Config 변경은 이전 전체 범위로 승인할 수 있다.
 - Core는 config.json이 저널 헤드와 같을 때만 `decider: ai`를 인정한다(`ai_decisions.effective_decider`).
   config.json을 직접 고쳐서는 모드나 전체 범위가 켜지지 않는다. Apply·compile·사후 검토·open-items·피드가 모두 유효한 값을 읽는다.
-- `status`는 `{kind: ai_decides, decider, effective, scope, effectiveScope, decidable, notDecidable, unacknowledged}`다.
-  `scope`는 설정값, `effectiveScope`는 저널로 신뢰한 실제 범위다. `all`의 준비 `aiDecision`, 승인 기록과 피드 항목에 `scope: all`이 남는다.
+- `status`는 `{kind: ai_decides, decider, effective, scope, effectiveScope, decidable, notDecidable, humanOnly, unacknowledged}`다.
+  `scope`는 설정값, `effectiveScope`는 저널로 신뢰한 실제 범위다. `humanOnly`는 사람에게 남는 결정이다(`all`이면 `decisions_ack`만). `all`의 준비 `aiDecision`, 승인 기록과 피드 항목에 `scope: all`이 남는다.
 - `--scope`는 `config ai-decides on`에만 쓴다. `off`는 약화가 아니며 저장된 `aiScope`도 제거한다. 이미 기록된 AI 결정은 피드에 남는다.
 - 한계: 이 가드는 무인 기록을 막는 장치이고 증명은 아니다. 손으로 쓴 승인 파일은 `approvedVia: interactive_tty`를 주장할 수 있다
   (repair의 같은 한계, [apply-engine](apply-engine.md)). 모드가 켜진 뒤 AI가 `approve --by <사람 이름> --non-interactive`로
@@ -387,7 +393,7 @@ inspan config ai-decides off
 
 | AI가 결정 | 사람이 결정(`notDecidable`) |
 | --- | --- |
-| `strict_mode`, `operation_review`(일치한 유형), `destructive_change`, `weakens_rule`, `restructuring`, `queue_full`, 모든 `balanced_review` 이유 | `config_change`(모든 Config 연산), `repair`·`always_explicit`, `external_deploy`, `schema_migration`, `important_change`(중요 값을 깨는 모든 변경), `incomplete_classification`(분류가 불완전한 `operation_review`), `erasure`(모든 `prepared_erasure`) |
+| `strict_mode`, `operation_review`(일치한 유형), `destructive_change`, `weakens_rule`, `restructuring`, `queue_full`, 모든 `balanced_review` 이유 | `config_change`(모든 Config 연산), `repair`·`always_explicit`, `external_deploy`, `schema_migration`, `important_change`(중요 값을 깨는 모든 변경), `incomplete_classification`(분류가 불완전한 `operation_review`), `erasure`(모든 `prepared_erasure`), `skeleton_change`, `human_terminal`(`humanTerminal`이 있는 요청), `owner_human`, `last_verifies` |
 | 사후 검토 수락, 열린 충돌, 장부 질문, strict 층의 영향 판단과 제안 Edge | Core 밖 편집(`edits`)의 repair |
 
 ### 결정과 기록
@@ -396,9 +402,10 @@ inspan config ai-decides off
 | --- | --- | --- |
 | 승인 | `inspan approve PREPARED --ai ai:NAME --reason TEXT --evidence REF DESC --out FILE`, 또는 `inspan change PROPOSAL --ai-decide ai:NAME --reason TEXT --evidence REF DESC` | 승인 파일과 ChangeSet `approval`(`approvedVia: ai_decision`, `reason`, `evidence`) |
 | 사후 검토 | `inspan change-review accept CHG --ai ai:NAME --reason TEXT --evidence REF DESC` | change-review 기록(`reviewedVia: ai_decision`, `evidence`) |
-| 충돌·장부 질문 | Proposal `aiDecisions`. decider `ai`에서는 Proposal이 해결하는 모든 충돌(open→resolved, 새로 resolved로 쓴 항목, `decidedBy`를 바꾼 항목)이 `resolution.decidedBy: ai:<이름>`과 `aiDecisions` 항목을 가져야 한다(사람이 내린 결정을 AI가 옮길 때도 이유에 그렇게 적는다). 없으면 `AI_DECISION_UNRECORDED` | ChangeSet `aiDecisions` |
+| 충돌·질문·장부 판단 | Proposal `aiDecisions`([형태](contracts.md#config-변경)). decider `ai`에서는 Proposal이 해결하는 모든 충돌과 Node `x-inferred` 질문(open→resolved, 새로 resolved로 쓴 항목, `decidedBy`를 바꾼 항목)이 `resolution.decidedBy: ai:<이름>`과 `aiDecisions` 항목을 가져야 한다(사람이 내린 결정을 AI가 옮길 때도 이유에 그렇게 적는다). 없으면 `AI_DECISION_UNRECORDED` | ChangeSet `aiDecisions` |
 | strict 층 영향 판단 | `impact-review record --actor ai:NAME --actor-kind agent` | 영향 검토 기록 |
 | 제안 Edge | `update_edge` Proposal을 `change --ai-decide`로 적용 | ChangeSet `approval` |
+| draft 정리 | `inspan finish CHG --ran EXIT --settle promote\|approve --ai ai:NAME -- TEST_COMMAND`(이유·근거는 finish가 만들고 `--reason`·`--evidence`가 바꾼다) | 결정할 수 있는 부분마다 `change --ai-decide`와 같은 승인 파일과 ChangeSet `approval`(`<chg>#approval`) |
 
 - AI 행위자는 `ai:<이름>`이다. `--ai`·`--ai-decide`·영향 검토의 에이전트 `--actor`는 이름만 받아도(`claude`) `ai:<이름>`으로
   맞추고(`ai_decisions.normalize_actor`), 공백·괄호가 든 문구(`Claude (AI decision mode)`)는 `INVALID_INPUT`이다. 사람의 `--by`는
@@ -407,7 +414,8 @@ inspan config ai-decides off
   요청과 상관없이 `APPROVAL_REQUIRED`로 거부한다. AI 행위자의 승인은 언제나 AI 결정으로만 들어온다.
 - Apply의 `approval_for`는 재구성한 요청의 `aiDecision`만 본다. 없으면 `AI_DECIDES_OFF`, `decidable: false`이면
   `AI_NOT_DECIDABLE`이다. repair와 `humanTerminal`도 변경 전 유효한 범위를 검사한다.
-- `approve --ai`는 `--by`·`--non-interactive`와 함께 쓸 수 없고, 프로젝트를 읽지 않고 준비 파일의 `aiDecision`을 먼저 본다(종료 2).
+- `approve --ai`는 `--by`와 함께 쓸 수 없고(사용법 오류, 종료 64), `--non-interactive`와 함께면 `INVALID_INPUT`(종료 2)이다. 프로젝트를 읽지 않고
+  준비 파일의 `aiDecision`을 먼저 보며, 결정할 수 없으면 종료 2다.
 - `change --ai-decide`: 승인이 필요하고 결정할 수 있으면 승인 파일을 쓰고 적용한다. 결과에 `approval {status: approved,
   approvedVia: ai_decision}`과 `aiDecision {decisionId: "<chg>#approval"}`이 붙고 종료 0이다. 이때 `--reason`은 결정의 이유다.
   첫 호출에 주면 된다(앞선 실행·`--replace` 불필요). 결정할 수 없으면 플래그 없이와 같이 멈추고, 승인이 필요 없으면 결정을 기록하지 않는다.

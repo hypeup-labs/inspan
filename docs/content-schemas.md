@@ -282,6 +282,7 @@ of it is an important_change: mark the specific value the person said to keep; p
 | --- | --- |
 | `term` | 식별자 하나(`[A-Za-z_][A-Za-z0-9_]*`, 200자까지). 그 Node의 어휘(title·summary·content의 식별자 모양 단어, `x-*` 키 제외, `x-codeValues` 값 포함)에 있어야 한다 |
 | `why` | 1–500자. 설계에서 무엇이 여전히 맞는지, 코드가 왜 그 이름을 쓰지 않는지. 자리표시와 빈말(`ok`, `kept`, `as designed`, `still valid` 등 `EMPTY_WHYS`)은 거부한다 |
+| `now` | 선택. 그 용어를 대신한 코드 이름. `term`과 같은 형식(식별자 하나, 200자까지)이고 `term`과 같으면 거부한다. 이 이름도 live 코드에 없으면 설계 지연이 그 용어를 `{term, now, state: now_missing}`으로 보고한다 |
 
 Node당 최대 50개, 같은 `term`은 한 번이다. 검사 시점:
 

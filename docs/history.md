@@ -183,7 +183,8 @@ entities=('node','edge','view'))`)은 현재 Node·Edge·View를 JSON Lines로 �
 | `kind` | `decisionId` | 근거 기록 |
 | --- | --- | --- |
 | `approval` | `<chg>#approval` | ChangeSet `approval`(`approvedVia: ai_decision`), 그리고 Core가 decider를 `ai`로 센 요청의 `approvedVia: non_interactive` 승인(AI가 사람 이름으로 했을 수 있다). 항목에 `approvedVia`·`approvedAt`이 붙고, 커밋한 요청이 중요 값을 바꿨으면(`approvalRequirement.importantChanges`, [운영 승인](operation-approval.md#중요-값-important_change)) `important: true`와 그 `importantChanges`가 붙는다. 텍스트 출력은 `[approval, standing, important]`와 `IMPORTANT_CHANGE:` 줄을 보인다 |
-| `conflict`·`question` | `<chg>#d<i>` | ChangeSet `aiDecisions[i]` |
+| `registration` | `<chg>#registration` | AI 결정 모드(ChangeSet `approval.decider: ai`)에서 승인 없이(`approval.status` `not_required`·`deferred`) 적용된 ChangeSet. `decidedBy`는 `null`, `decision`은 `applied`, `reason`은 ChangeSet `trigger.reason`이다. `counts`(`<entity>.<action>`별 `basis` 수. basis 없는 생성 Edge는 `origin`에서, 그 밖은 `unstated`)와 그 한 줄 `line`이 붙는다. Config 연산이나 삭제(`.delete`)가 있으면 주의, 아니면 일반 알림이다 |
+| `conflict`·`question`·`ledger` | `<chg>#d<i>` | ChangeSet `aiDecisions[i]` |
 | `change_review` | `crv_…` | `change-reviews/`의 `reviewedVia: ai_decision` 수락 |
 | `impact_review` | `ir_…` | `ai:` 이름의 영향 검토, 지금 strict인 층 Node의 `actor.kind: agent` 검토(다른 이름이어도), 그리고 Core가 decider를 `ai`로 세는 동안 바깥 커밋을 인정한 관찰이 인용한 검토(행위자와 상관없이, `subject.outsideCommits`) |
 | `observation` | `ao_…` | `designChange.aiDecision`이 있는 관찰 기록([AI 결정](artifacts.md#ai-결정)). `decision`은 `acknowledged`, `subject`는 `artifactId`·`path`·`outsideCommits`, 바깥 커밋을 인정했고 그 파일이 지금 묶인 Node에 중요 값(`x-important`)이 있으면 그 Node ID의 `importantNodeIds` |
@@ -196,7 +197,7 @@ entities=('node','edge','view'))`)은 현재 Node·Edge·View를 JSON Lines로 �
 `state`는 `standing`, `reverted`(그 ChangeSet이 rollback됨), `superseded`(충돌 항목이 다시 열리거나 바뀜, 같은 Node의 더 새 영향 검토,
 같은 파일의 더 새 관찰)다. `overrideArgv`는 뒤집는 줄이다: ChangeSet 결정은 `rollback` 준비, 영향 검토는 사람의 새 `impact-review record`,
 관찰은 그 파일을 살펴볼 `artifact-observation show <aid>`. 순서는 `(decidedAt, decisionId)`다.
-`decidedAt`은 Core가 결정을 커밋하거나 기록한 시각이다. ChangeSet의 승인과 `aiDecisions`는 커밋한 저널의 `createdAt`(마이크로초, 쓰기 gate 안),
+`decidedAt`은 Core가 결정을 커밋하거나 기록한 시각이다. ChangeSet의 등록·승인과 `aiDecisions`는 커밋한 저널의 `createdAt`(마이크로초, 쓰기 gate 안),
 사후 검토·영향 검토·관찰은 기록 시각이다. 승인 파일의 `approvedAt`은 클라이언트가 찍으므로 순서에 쓰지 않는다. 그래서 일찍 만든(또는 날짜를
 앞당긴) 승인 파일을 확인 뒤에 적용해도 `--since`와 확인 표시 뒤에 나온다.
 

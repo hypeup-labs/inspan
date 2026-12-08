@@ -28,7 +28,8 @@ On Windows PowerShell, replace the first two lines with `py -m venv .venv` and `
 For other installation methods and package maintenance, see [Install, update, and uninstall](#install-update-and-uninstall).
 
 `init` chooses neither an application language nor a framework, and does not initialize Git.
-It refuses to overwrite an existing `.inspan/`. Create the app directory first.
+It refuses to overwrite an existing `.inspan/` that holds files.
+When the app directory is missing but its parent exists, `init` creates it.
 Use `--project PATH` when running a command outside the target application.
 
 ## Settings used in this example

@@ -37,6 +37,8 @@ init 출력의 `next`가 편집 hook 설치(`inspan adapter install claude --hoo
 | 1 | Proposal 오류. 아무것도 쓰지 않았다. Proposal을 고쳐 다시 실행한다 |
 | 2 | compile·prepare·apply 오류나 작업 파일 거부. apply가 거부했으면 `note`가 남은 작업 파일과 다음 명령을 알린다. 같은 이름으로 다시 만들 때는 `--replace`. 단 `APPROVAL_REJECTED`(사람의 거부 기록 `NAME.approval.json`)는 `--replace`로 풀리지 않으므로 새 Proposal 이름으로 `change`한다(host AI는 기록을 옮기지 않는다, [거부 기록](cli.md#rejection-record)) |
 | 5 | 적용됐지만 `--observe`가 관찰 일부를 기록하지 못함(`observations`). 남은 파일은 `artifact-observation record`로 기록한다 |
+| 64 | 사용법 오류(모르는 옵션, 빠진 인자). 아무것도 하지 않았다. usage와 `hint:` 줄대로 명령을 고친다 |
+| 75 | 다른 Inspan 작업이 저장소를 쥐고 있었다(`STORE_BUSY`). 적용하지 않았다. 같은 명령을 다시 실행한다(남은 작업 파일이 다시 실행을 막으면 `--replace`를 붙인다) |
 
 3. 영향 후보가 남으면 `inspan impact-review show <chg>`로 보고 후보마다 플래그로 기록한다.
 
@@ -66,7 +68,7 @@ inspan impact-review record --change-set chg_REPLACE_WITH_ACTUAL_ID --node n_REP
      없는 Node). 인계 전에 해결하거나 남은 문제로 넘긴다. 이미 커밋한 코드는 `--base main`으로 범위를 준다.
 5. 끝내기 전에 `inspan open-items --base main`으로 남은 일(미검토 영향 후보, 관찰, `ruleSeverity: error` 항목, 코드 연결 범위,
    제안 Edge)을 확인한다([남은 일](open-items.md)). 루프 게이트 `inspan open-items --fail-on loop`가
-   통과하면 등록·연결이 빠진 코드도, 고친 뒤 다시 관찰하지 않은 등록 파일도, 실패한 테스트 실행도, Core 밖 편집도, 코드가 버린 식별자를 그대로 적은 Node([설계 지연](open-items.md#설계-지연lag))도 없다(커밋한 편집의 낡은 관찰은 `code`만 알린다).
+   통과하면 등록·연결이 빠진 코드도, 고친 뒤 다시 관찰하지 않은 등록 파일도, 실패한 테스트 실행도, Core 밖 편집도, 코드가 버린 식별자를 그대로 적은 Node([설계 지연](open-items.md#설계-지연lag))도, View의 렌더링과 다른 생성 문서(`docs`)도 없다(커밋한 편집의 낡은 관찰은 `code`만 알린다).
 
 ## lite에서 생략할 수 있는 단계
 

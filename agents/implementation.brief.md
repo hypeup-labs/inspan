@@ -15,7 +15,7 @@ Every-turn form of `inspan agent show implementation`; adds no permissions.
    (`follows:KEY`, `consumes:KEY`; tests default `verifies`; an asset such as `locales/en.json` needs one
    written; a test file an earlier session of this work wrote and named in its handoff, unchanged since,
    is registered as found and its binding reviewed: exit 4, or the AI decision under `ai-decides`).
-   Under `ai-decides` add `--ai NAME --reason "<why>" --evidence REF "<what>"` once: it
+   Under `ai-decides` add `--ai NAME --reason "<why>" --evidence REF "<what>"`: it
    decides the bind only (exit 4 on a renamed test whose body changed: compare, then `decideArgv`);
    an outside commit or unedited file is acknowledged only after a stop listed it.
    Exit 1: do what it lists; `committed_outside`: read the commit, restore what breaks a recorded
@@ -27,7 +27,7 @@ Every-turn form of `inspan agent show implementation`; adds no permissions.
    For related ChangeSets, repeat `--include-change <chg>` on the first call only. It freezes inputs;
    the second call uses that scope. Changed inputs require a real rerun.
 5. Then run real tests (all suites in one command) after the first call succeeds:
-   `inspan finish <chg> --bind … && { node --test tests/ > design/test.out 2>&1; inspan finish <chg> --ran $? --output design/test.out --settle promote -- node --test tests/; }`
+   `inspan finish <chg> --bind … && { node --test tests/ > design/test.out 2>&1; inspan finish <chg> --ran $? --output design/test.out --settle promote [--ai NAME] -- node --test tests/; }`
    Batch assessed impacts with `inspan finish <chg> --review [chg:]KEY <disposition> "why" --actor "<name>"`
    (repeat `--review`; each needs a judgment). `STALE_OBSERVATION`: record only its `record:` files.
    Changed files: rerun both. Keep widened tests' names; new behavior gets a new test (`checks`).

@@ -36,7 +36,7 @@ Git 명령이 없는 환경이나 Git을 사용하지 않는 프로젝트에서�
 실행용 `.inspan.lock`은 `.gitignore` 또는 로컬 `.git/info/exclude`로 Git 추적에서
 제외한다. Windows의 필수 바이트 잠금 중 Git이 해당 파일을 읽으려 하면 권한 오류나
 dirty 상태가 발생할 수 있다. 이미 추적 중이면 Core 작업을 끝낸 뒤 파일은 유지하면서
-추적을 해제한다. Core는 잠금을 삭제하거나 Git index를 수정하지 않는다. ignore 설정은 프리셋 init(`--preset greenfield|lite`)만
+추적을 해제한다. Core는 잠금을 삭제하거나 Git index를 수정하지 않는다. ignore 설정은 프리셋 init(`--preset greenfield|lite|loop`)만
 앱의 `.gitignore`에 표준 제외 줄을 덧붙이고(빠진 줄만), 다른 명령은 바꾸지 않는다([초기화](cli.md#사용자-프로젝트와-초기화)).
 `git status`의 `lockTracked`는 `ls-files`로 확인한 index 추적 여부다.
 
@@ -208,8 +208,8 @@ Git이 다른 소유자의 저장소를 거부하면 `GIT_UNSAFE_REPOSITORY`다.
   병합 커밋일 때만 검사하는 post-commit이 실행된다. rebase·cherry-pick은 검사하지 않는다. 그 뒤에는 `inspan validate`를 직접 실행하고,
   어떤 경우든 CI(`inspan guard ci`가 출력하는 `inspan validate --fail-on error` GitHub Actions 워크플로. managed 프로젝트면
   머지 게이트 `inspan open-items --fail-on merge --no-ledger` 단계와 전체 이력 체크아웃(`fetch-depth: 0`)도 들어간다)가 마지막 방어선이다. 머지 게이트는 루프 게이트
-  (`finish`·`fix`의 `code,implementation,coverage,tests,edits,lag,docs`)에 사람의 결정을 기다리는 범주(`questions`, `conflicts`, `deferred`)와
-  규칙 hit(`rules`)를 더한다([루프 게이트와 머지 게이트](open-items.md#루프-게이트와-머지-게이트)).
+  (`finish`·`fix`의 `code,implementation,coverage,tests,edits,lag,docs`)에 사람의 결정을 기다리는 범주(`questions`, `conflicts`, `deferred`),
+  규칙 hit(`rules`), draft 정리(`drafts`)를 더한다([루프 게이트와 머지 게이트](open-items.md#루프-게이트와-머지-게이트)).
   `inspan init --preset loop`는 앱이 Git 작업 트리 안이면 이 워크플로를 작업 트리 루트의 `.github/workflows/inspan-validate.yml`에
   쓴다(파일이 있으면 덮어쓰지 않는다).
   hook은 `guard install`만 만들고 init·`adapter install`은 만들지 않는다([cli.md](cli.md#병합-가드와-key-발급-방식)). 기존 hook은 바꾸지 않는다.

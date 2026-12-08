@@ -175,7 +175,8 @@ store는 `.inspan` 경로다. 기존 Core 잠금과 미완료 트랜잭션 차�
 
 기록은 `recordedAt`(마이크로초 UTC), 같으면 기록 ID 순서로 읽는다. Git 브랜치 둘이 같은 기록 뒤에 검토를 더한 뒤
 병합해도 이 순서로 읽히고 가장 늦은 기록이 최신이다. 준비 때의 최신 기록(`expectedPreviousRecordId`)이 기록 때의 최신
-기록과 다르면 REVIEW_CONFLICT다. 동일 요청 재시도는 already_recorded와
+기록과 다르면 REVIEW_CONFLICT다. 준비 뒤 Node·의존 문맥이 바뀌었거나(basis가 current가 아님) 등록 파일 범위·설계·관찰 바이트가
+바뀌었으면(파일 근거가 stale) STALE_REVIEW다. 동일 요청 재시도는 already_recorded와
 기존 영수증을 반환한다. 현재 유효성 확인은 show로 한다. 한 파일의 임시 쓰기·fsync·replace로
 게시하며 게시 전 중단은 기존 기록을 바꾸지 않는다. 임시 파일은 조회하지 않는다.
 게시 후 오류가 나면 같은 요청을 다시 기록해 already_recorded로 확인한다.

@@ -160,7 +160,7 @@ is 100 changes from the original hold. Settings and history determine the follow
 | `fresh`, `estimate` | Within grace; an estimate is not a confirmed rule |
 | `due`, `estimate_due` | Grace elapsed; resolve questions or settle the draft |
 | `held` | Waiting for the hold condition |
-| `hold_expired` | The deadline elapsed or the completion condition was met; review again |
+| `hold_expired` | The completion condition was met; review again |
 | `hold_invalid` | Correct the hold condition or choose another action |
 | `hold_exhausted` | The total hold limit was reached; changing the reason does not restart it |
 

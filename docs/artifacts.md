@@ -119,11 +119,12 @@ from inspan.core.query import ModelQuery
 from inspan.core.artifact_observation import (
     record_artifact_observation, record_artifact_observations, get_artifact_status,
 )
+from inspan.code.outside_commits import committed_outside  # Git 밖이면 outside=None
 query = ModelQuery(store)  # store = 사용자의 .inspan 경로
 artifact = query.get_artifact(artifact_id)
 files = query.get_artifacts(node_id=node_id)  # path=상대경로 필터도 가능
-receipt = record_artifact_observation(store, artifact_id)
-batch = record_artifact_observations(store, states=['unobserved'])
+receipt = record_artifact_observation(store, artifact_id, outside=committed_outside)
+batch = record_artifact_observations(store, states=['unobserved'], outside=committed_outside)
 status = get_artifact_status(store, artifact_id)
 ```
 
@@ -151,10 +152,10 @@ inspan artifact-observation record a_REPLACE_WITH_ACTUAL_ID --reason "규칙 문
 파일은 `results`에 오류로 남고 나머지는 기록한다. CLI는 `status`가 `recorded`가 아니면 종료 코드 1이다. scan으로 대량
 등록한 뒤의 기준선이나, 고친 파일 여러 개의 재관찰에 쓴다. 관찰은 바이트 기준선일 뿐이라 묶음도 파일 내용을 판단하지
 않는다. 어떤 파일을 기준선으로 삼을지는 호스트 AI가 정한다. API는
-`record_artifact_observations(store, artifact_ids, paths=..., states=..., impact_review=..., reason=...)`다.
+`record_artifact_observations(store, artifact_ids, *, outside, paths=..., states=..., impact_review=..., reason=..., test_run=..., ai_decision=...)`다.
 
 **적용 직후 관찰**: `inspan apply … --observe`와 `inspan change … --observe`는 적용이 `applied`로 끝난 뒤
-`observe_change_set(store, change_set_id, reason=None)`을 부른다(`--reason`). 대상은 그 ChangeSet이 닿은 살아 있는 Node에 묶인 등록 파일과
+`observe_change_set(store, change_set_id, *, outside, reason=None, test_run=None)`을 부른다(`--reason` 또는 `--test-run`). 대상은 그 ChangeSet이 닿은 살아 있는 Node에 묶인 등록 파일과
 ChangeSet이 등록·수정한 Artifact다(생성 문서는 빠진다). 닿은 Node는 Node 연산의 대상과 Edge 연산의 양 끝이며, Edge는 커밋 저널의 이전·이후 버전
 (`committed_edge_versions`)으로 보므로 지운 Edge와 옛 endpoint도 들어간다. 관계 변경은 endpoint 파일의 설계 기준을 바꾸기
 때문이다. 영향 후보의 파일은 넣지 않는다(그 코드는 새 설계를 따라 고쳐야 할 수 있다). 쓰기 잠금 하나 안에서 설계를 한 번 읽고
@@ -214,7 +215,7 @@ Git 브랜치 둘이 같은 기록 뒤에 관찰을 더한 뒤 병합해도 이�
 최신 관찰 뒤 파일 바이트는 같고 설계 문맥이 바뀐 파일(`staleReasons`에 `design_context_changed`가 있고 `file_changed`가
 없음. 등록이 함께 바뀌어 `artifact_changed`가 있어도 같다)을 다시 관찰하면, 고치지 않은 파일을 새 설계의 기준선으로 삼게
 된다. 이때 `record`는 근거 하나를 받아야 한다: `--impact-review <ir_id>`(API `impact_review=`), `--test-run <tr_id>`(API
-`test_run=`) 또는 `--reason <text>`(API `reason=`). 없으면 `DESIGN_CHANGE_UNACKNOWLEDGED`로 거부하고 아무것도 쓰지 않는다.
+`test_run=`: CLI가 그 ID로 만든 resolver `(root, query)`→근거, `code/test_runs.test_run_evidence`) 또는 `--reason <text>`(API `reason=`). 없으면 `DESIGN_CHANGE_UNACKNOWLEDGED`로 거부하고 아무것도 쓰지 않는다.
 AI 결정 모드에서는 네 번째 근거인 AI 결정(`--ai`, API `ai_decision=`)도 받는다.
 AI 결정 모드가 아닌 루프 모드(config `approval.deferReview`, 또는 Core가 세지 않는 `decider: ai`)에서는 호출자의 `--reason`을
 `LOOP_REASON_REFUSED`(종료 코드 2)로 거부한다. 검토나 테스트 실행을 인용한다. 이 판정은 config.json 값을 그대로 읽는다. 손으로

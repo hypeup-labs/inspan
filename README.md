@@ -100,8 +100,8 @@ one shared Inspan block in `AGENTS.md` and imports it from `CLAUDE.md`.
 Omit `--adapter` to initialize without changing AI instruction files. Claude hooks require a separate
 `inspan adapter install claude --hook --project my-project` command.
 
-`init` creates an empty design store in an existing application directory. It does not impose
-an application source layout and refuses to overwrite an existing `.inspan` directory.
+`init` creates an empty design store in the application directory, and the directory itself when only its parent exists.
+It does not impose an application source layout and refuses to overwrite an existing `.inspan` directory that holds files.
 
 Its `config.json` binds a built-in content schema to every type of the type catalog: L2 and L6 types
 need acceptance criteria, and L1 business rules, calculations, permissions and policies have structured shapes.

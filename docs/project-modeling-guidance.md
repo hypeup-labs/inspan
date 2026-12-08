@@ -40,7 +40,9 @@ View와 참조 Node를 읽는 별도 명령이다. 선택한 View가 없으면 �
 lifecycle·revision·해시와 전체 선택 범위의 `contextHash`를 제공한다. 이 해시는 해당 View와 참조
 Node만 식별하며 승인·그래프 완전성·코드 상태를 증명하지 않는다. 저장한 응답은 스냅샷이므로 변경 후 다시 읽는다.
 
-draft/review는 후보 지침이다. deprecated는 상태와 ID를 표시하되 본문에서 제외한다.
+Node의 취급은 [standing](scan-workflow.md#2-lifecycle과-standing)을 따른다. `review`·`approved`는 확정된 지침(`confirmed`)이고,
+draft는 후보 지침으로 `draftNodeIds`(작성 중)와 `estimateNodeIds`(열린 `x-inferred` 추정 질문이 있음)에 ID가 오른다.
+deprecated는 상태와 ID를 표시하되 본문에서 제외하고 `excludedDeprecatedNodeIds`에 둔다.
 `omittedContentIds`에 있는 본문은 `get` 또는 더 큰 예산으로 읽고, 생략을 ‘지침 없음’으로 해석하지 않는다.
 `max_chars`는 `json.dumps(result, ensure_ascii=False)` 기준의 JSON 문자 수이며 토큰 수나 들여쓴
 CLI 출력 길이가 아니다. 필수 참조·버전 정보조차 담을 수 없으면 일부를 숨기지 않고 오류를 반환한다.

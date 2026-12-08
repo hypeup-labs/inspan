@@ -22,7 +22,7 @@ flowchart TD
 Each binding has `nodeId`, `relation`, and `status`. A `suggested` connection is a proposal;
 `confirmed` is an established connection. `implements` and `verifies` serve different responsibilities.
 
-Removing the last confirmed `verifies` binding from a live L6 Node requires explicit approval.
+Removing the last confirmed `verifies` binding from a live (not deprecated) Node of any layer requires explicit approval.
 Under `standard`, a person approves; effective AI scope `all` permits an AI approval with reason and evidence.
 If the test moved, include the replacement binding in the same Proposal.
 

@@ -8,8 +8,8 @@ their instructions from `agents/` and `adapters/`, not from this file.
 
 | What | Where | Ships in the wheel | Kept honest by |
 | --- | --- | --- | --- |
-| Product contracts (CLI, data, apply, GUI, …) | `docs/*.md`, index [docs/README.md](docs/README.md) | yes | `tests/test_agent_docs.py` (links, every `inspan …` command parses), tests that pin doc text |
-| Host-AI role instructions | `agents/*.md`, `adapters/*.md` | yes | `test_agent_docs` (byte budget, section anchors), [host behavior evals](docs/evals.md) |
+| Product contracts (CLI, data, apply, GUI, …) | `docs/*.md`, index [docs/README.md](docs/README.md) | yes | `tests/test_agent_docs.py` (links, every `inspan …` command parses), `tests/test_doc_constants.py` (values copied from the code), tests that pin doc text |
+| Host-AI role instructions | `agents/*.md`, `adapters/*.md` | yes | `test_agent_docs` (byte budget, section anchors), `test_doc_constants`, [host behavior evals](docs/evals.md) |
 | JSON contracts | `schemas/` | yes | schema and Core tests |
 | System map: product and harness modules, flows, files | [docs/architecture.md](docs/architecture.md) | yes | `test_agent_docs` (links only) |
 | Contributor workflow, release, evals | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/evals.md](docs/evals.md) | evals only | `test_agent_docs` |
@@ -21,7 +21,8 @@ their instructions from `agents/` and `adapters/`, not from this file.
 
 ## Source layout
 
-`src/inspan/` is one package with seven subpackages; the dependency direction is `cli`·`gui` → `report`·`intake`·`code`·`ai` → `core`.
+`src/inspan/` is one package with seven subpackages; the dependency direction is `cli`·`gui` → `report`·`intake`·`code`·`ai` → `core`,
+with one exception: `core/artifact_observation.py` imports `intake.ledger` inside a function (the ledger imports the Compiler and Apply).
 
 | Package | Holds |
 | --- | --- |
@@ -57,7 +58,7 @@ their instructions from `agents/` and `adapters/`, not from this file.
 Run Python tests from inside `tests/` with the repository virtualenv (sibling test modules import each other):
 
 ```bash
-cd tests && ../.venv/bin/python -m unittest test_agent_docs
+cd tests && ../.venv/bin/python -m unittest test_agent_docs test_doc_constants
 ```
 
 Full suite in three independent processes, and the browser-module tests:

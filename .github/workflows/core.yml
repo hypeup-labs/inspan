@@ -86,7 +86,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: Documentation and release gate on the minimum Python version
         working-directory: tests
-        run: python -m unittest test_agent_docs test_release_ci test_prepare_release test_ci_plan test_ci_runner test_check_distribution test_init_adapter
+        run: python -m unittest test_agent_docs test_doc_constants test_release_ci test_prepare_release test_ci_plan test_ci_runner test_check_distribution test_init_adapter
       - name: Context, approvals, recovery, implementation and scan contracts
         run: python tools/check_harness.py
 
@@ -162,7 +162,7 @@ jobs:
         working-directory: tests
         run: >-
           python -m unittest
-          test_agent_docs test_agent_context test_agent_adapter test_agent_workflow
+          test_agent_docs test_doc_constants test_agent_context test_agent_adapter test_agent_workflow
           test_portable_adapters test_claude_hook test_claude_hook_install test_init_adapter
       # Full jobs already include the native/adapter tests; do not run them twice.
       - name: Source contracts, crash recovery and implementation replay

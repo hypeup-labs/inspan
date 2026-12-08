@@ -15,7 +15,7 @@ inspan scan inventory ./app --role '.claude/**=config' --role '.claude/**/*.md=d
 inspan scan status inventory.json                                    # 역할·언어·사실 종류별 개수, 읽지 못한 파일과 이유
 inspan scan index inventory.json --out index.json                    # 대량 입력 호환 구역 색인
 inspan scan index inventory.json --include-config --out index.json   # 설정 파일도 reference로 색인
-inspan bulk ledger init index.json --project ./app --out ledger.json # 이하 bulk 명령 그대로(batch·split·link·status·where·map·drift·rebase)
+inspan bulk ledger init index.json --project ./app --out ledger.json # 적용된 골격이 필요(작은 앱은 --no-skeleton). 이하 bulk 명령 그대로(batch·split·link·status·where·map·drift·rebase)
 inspan bulk batch ledger.json --index index.json --path 'src/cart/**' --brief-out batch-1.json --out ledger-2.json   # 폴더로 고르기
 inspan validate-proposal proposal.json --project ./app --inventory inventory.json   # scan: 근거 검사
 ```
@@ -165,7 +165,11 @@ inspan validate-proposal proposal.json --project ./app --inventory inventory.jso
 인벤토리 사실 ID를 `factIds`로 담는다(줄 범위에 든 사실, 줄이 없는 사실은 파일의 첫 구역; 값은 옮기지 않는다). 인벤토리 폴더가 없으면
 `FOLDER_MISSING`, 파일이 없으면 `SOURCE_MISSING`이다. 색인할 파일이 장부 상한 2,000개를 넘으면 `TOO_MANY_FILES`다(`--role GLOB=ignored`로 폴더를 빼고 다시 스캔한다).
 
-그 뒤 `bulk ledger init` → `bulk batch` → `bulk link` → `bulk status`가 그대로 동작한다. 코드 파일은 파일 하나가 구역 하나라 묶음은
+scan 색인의 `bulk ledger init`은 프로젝트에 적용된 골격(`x-skeleton`, [스캔 작업 흐름](scan-workflow.md#1-인벤토리와-골격))이 있어야 하고,
+없으면 `SKELETON_REQUIRED`로 거부한다. 골격 없이 시작할 작은 앱은 `bulk ledger init --no-skeleton`을 쓰며 장부에 `noSkeleton: true`가 남는다.
+`--no-skeleton`은 scan 색인이 아니거나 골격이 이미 적용됐거나 `bulk ledger latest`에 주면 `INVALID_ARGUMENT`다. 골격의 `inventoryHash`가
+색인의 인벤토리와 다르면 장부를 쓰되 stderr에 `SKELETON_STALE`을 낸다.
+그 뒤 `bulk batch` → `bulk link` → `bulk status`가 그대로 동작한다. 코드 파일은 파일 하나가 구역 하나라 묶음은
 `bulk batch --path '<폴더>/**'`로 고르고, 한도(기본 40,000자)를 넘으면 `bulk split`이 폴더 단위 후보를 낸다. 묶음 지시서의 본문은 파일
 원문이고 표식 줄은 `(whole file)`이며, 구역마다 `fileId`·`factIds`와 Scanner 역할 안내(`inspan agent show scanner --brief`)가 붙는다.
 `bulk batch --inventory inventory.json`이면 사실마다 `facts`(`{id, kind, label, line}`, 예: `function addItem`)가 붙어

@@ -2,7 +2,7 @@
 
 `ingest`와 `interview`는 **Modeling에 전달할 작업 자료**를 준비한다. 자연어 해석,
 의미별 구조화, 실제 질문 표시는 호스트 AI가 담당한다. 이 두 명령은 LLM 호출·문서 OCR·폴더 스캔을 하지 않는다(기존 앱 스캔은 [`inspan scan`](scanner.md)).
-프로젝트를 고르지 않으므로(`--project`를 주면 거부) 초기화 전에도 사용하며, Node/Edge 생성이나 승인을 수행하지 않는다.
+프로젝트를 고르지 않으므로(`--project`를 주면 거부, 예외는 아래 `interview answer --ai`) 초기화 전에도 사용하며, Node/Edge 생성이나 승인을 수행하지 않는다.
 
 ## 파일·대화·혼합 입력
 
@@ -58,13 +58,24 @@ inspan interview handoff brief-4.json --out handoff.json
 미응답 질문은 동시에 최대 2개다. `--choice`는 표시 번호가 아닌 안정적인 선택 ID이며,
 복수 선택에서는 반복할 수 있다. 자유 답변은 `--text`, 보류는 `--defer`를 쓴다.
 수정 답변도 같은 질문에 추가하여 이력을 보존한다. 최신 자유 답변의 정정·조건을 호스트가
-함께 읽어야 한다. 기본값·침묵을 답변으로 저장하지 않는다. `actor`는 서명이나 승인 권한이 아니다.
+함께 읽어야 한다. 기본값·침묵을 답변으로 저장하지 않는다. `answer`에는 `--actor`나 `--ai` 중 하나가 필요하다(없으면 `INVALID_INPUT`).
+`actor`는 서명이나 승인 권한이 아니다.
+
+[AI 결정 모드](operation-approval.md#ai-결정-모드)에서 근거가 있는 답변은
+`interview answer BRIEF QID --ai NAME --reason TEXT --evidence REFERENCE DESCRIPTION`으로 기록한다. 입력 명령 가운데 이 경우만
+명령 앞의 `--project`(`inspan --project <앱> interview answer …`)를 받아(없으면 현재 폴더에서 위로 찾은 프로젝트) 그 프로젝트의 decider를 읽고, `ai`가 아니면 `AI_DECIDES_OFF`다.
+`NAME`은 `ai:<이름>`이나 이름만 받는다(`claude` → `ai:claude`). `--reason`(1..1000자)과 `--evidence`(1..20번)가 필요하다.
+`--ai`와 `--actor`를 함께 주거나 `--ai` 없이 `--reason`·`--evidence`를 주면 `INVALID_INPUT`이고, AI 답변은 보류할 수 없다
+(`--defer`면 `INVALID_ANSWER`). 기록된 답변에는 `actor: ai:<이름>`과 `via: ai_decision`·`reason`·`evidence`가 붙는다.
+`handoff`는 그 질문을 `aiAnswered: true`와 `aiAnsweredQuestionIds`로 표시하며, Modeling은 이를 Proposal `aiDecisions`
+(`kind: question`, `questionId`, `interviewId`)로 옮긴다. AI 답변은 사람의 인터뷰 근거가 아니다.
 
 ## Modeling과 Core 연결
 
 `handoff`는 원본 해시와 포함 텍스트를 다시 확인한다. 변경·접근 불가·본문 불일치,
 읽기 누락, 필수 질문 미응답/보류가 있으면 `readyForModeling: false`와 해당 ID를 반환한다.
-이 결과 자체는 정상적인 인계이므로 종료 코드는 0이다. 잘못된 명령·자료는 오류 코드 2다.
+이 결과 자체는 정상적인 인계이므로 종료 코드는 0이다. 명령줄 사용법 오류는 64, 잘못된 자료와 그 밖의 거부는 2다
+(`--ai` 답변이 프로젝트 잠금 대기를 넘긴 `STORE_BUSY`는 75).
 변경된 자료는 다시 `ingest`하고 기존 답변과의 차이를 호스트가 조정한다. 자동 재해석하지 않는다.
 
 준비 상태는 전체 설계 완성이나 승인 여부가 아니다. Modeling은 원본·답변·현재 Node/Edge를

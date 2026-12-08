@@ -30,7 +30,8 @@
 
 - `confirmed` Edge만 자동 영향 **후보** 탐색의 근거로 사용하며 `suggested` Edge는 경고/검토 대상으로 표시. Compiler는 suggested Edge로만 닿는 Node를 `impacts`가 아닌 경고로 나열하고, Query API는 `include_suggested=True`로 `basis: suggested` 후보를 덧붙인다.
 - `watchPaths`가 정의되면 `to` Node 내에서 해당 JSON Pointer 경로가 변경된 경우만 그 Edge가 직접 영향 후보. 미정의 시 의미 있는 내용 변경은 모두 대상.
-- lifecycle 전환·내용 수정 후 draft 복귀는 Node 전체의 상태 변경이므로 content watchPaths에 한정하지 않고 확정 의존 관계를 검토한다.
+- `deprecated`로 가거나 거기서 나오는 lifecycle 전환과 내용 수정 후 draft 복귀는 Node 전체의 상태 변경이므로 content watchPaths에 한정하지 않고 확정 의존 관계를 검토한다.
+  draft·review·approved 사이 전환은 설계를 바꾸지 않아 후보를 만들지 않는다(`impactAnalysis.notPropagated`의 `lifecycle_only`).
 - **후보 탐색과 수정 실행은 다른 단계**. 자동 전파 경로상의 모든 Node를 무조건 수정하지 않는다.
 - 참조 무결성·중복 ID/Edge·자기 의존·순환 관계는 JSON Schema만으로 확인할 수 없고 코어의 그래프 무결성 검사가 필요. 이는 AI의 의미적 설계 검토와 별개다.
 - 순환은 `related_to`를 제외한 모든 `confirmed` 타입을 합친 하나의 방향 그래프에서 검사한다. `implements`와 `verifies`처럼 타입이 섞인 왕복도 순환이다. Compiler와 Apply는 최종 그래프에서 검사하며 기존 순환은 그 Edge를 끊는 Proposal로 해소한다.
@@ -61,7 +62,7 @@ Apply 범위 밖이다(init이 만들며 `--mode` 또는 `--preset`이 시작 �
 선택 필드 `approval.requiresExplicitApprovalForOperations`는 작업별 명시 승인을 추가한다.
 기존 정책과 OR로 결합하며 생략/빈 목록이면 작업별 추가 승인이 없다. 작업 분류는 검증한 전후
 효과로 Core가 계산한다. 목록 축소도 정책 완화로 검사하고 현재 변경에는 기존 목록을 적용한다.
-[20개 지원 작업과 복원·rollback 분류](operation-approval.md)를 따른다.
+[21개 지원 작업과 복원·rollback 분류](operation-approval.md)를 따른다.
 
 선택 필드 `approval.deferReview {maxOpen, destructive}`는 모드가 승인을 요구한 요청을 먼저 적용하고 사람이 나중에 검토하게 한다
 (`approvalRequirement.deferral`, ChangeSet `approval.status: deferred`). 추가·완화는 정책 완화로 검사한다. 수락 기록은
@@ -69,7 +70,8 @@ Apply 범위 밖이다(init이 만들며 `--mode` 또는 `--preset`이 시작 �
 모델 스냅샷에 들지 않는다. [사후 검토](operation-approval.md#사후-검토-loop-모드)를 따른다. `destructive: block`이면
 `destructive_change`와 `weakens_rule`(규칙 Node의 삭제·deprecated 전환·설계 값 수정이나 제거) 요청은 미루지 않는다.
 루프 모드에서 관찰 경로는 호출자의 `--reason`을 받지 않고 영향 검토나 통과 테스트 실행만 근거로 받는다
-([세션 밖 커밋](artifacts.md#세션-밖-커밋)). config 선택 필드 `ai.writeWait`(0..120초)는 `--wait` 없는 쓰기 명령의 gate 대기다.
+([세션 밖 커밋](artifacts.md#세션-밖-커밋)). config 선택 필드 `ai.writeWait`(0..120초)는 `--wait` 없는 `apply`·`change`·`recover`·`finish`·`fix`와
+`record`·`accept`·`ack`·`keep` 하위 명령의 gate 대기다.
 선택 필드 `ai.decisionsReport`(boolean, 기본 true)가 false면 확인되지 않은 AI 결정을 보고하라는 한 줄(`reportLine`·`decisionsReport`)을 빼고,
 결정 목록과 승인은 그대로다. 이 값은 저널에 기록된 config 쓰기(`inspan config`)와 같을 때만 따르고, 손으로 고친 config.json 값은 무시한다([decisions](cli.md#ai-결정-모드-config-ai-decides-decisions)).
 
@@ -83,14 +85,17 @@ Apply 범위 밖이다(init이 만들며 `--mode` 또는 `--preset`이 시작 �
 `humanTerminal`에 든 `approval.important`는 스키마가 받아 그대로 읽고, Core가 새로 붙이지는 않는다. Core는
 config.json 바이트가 저널 머리와 같을 때만 `ai`와 그 범위를 인정한다(Core 밖 편집으로 권한을 넓힐 수 없음). 이 모드에서만 쓰이는 선택 필드:
 
-- prepared-apply `approvalRequirement.aiDecision {decidable, rules, notDecidable, scope?}`(승인이 필요하고 decider가 `ai`일 때)와 `humanTerminal`.
+- prepared-apply `approvalRequirement.aiDecision {decidable, rules, notDecidable, scope?}`(승인이 필요하고 decider가 `ai`일 때). `humanTerminal`은 decider와 관계없이 쓰인다.
   전체 범위이면 `scope: all`이며, AI 승인 파일·ChangeSet `approval`와 결정 피드 항목에도 그 범위를 기록한다.
 - 승인·ChangeSet `approval`의 `approvedVia: ai_decision`과 `reason`·`evidence[{reference, description}]`(1..20). `ai_decision`이면
   `approvedBy`가 `ai:<이름>`이고 둘 다 필수다. change-review `reviewedVia: ai_decision`도 같다. 사람 승인의 `reason`은 그 사람의 말이고,
   중요 값을 깨는 요청의 `approvedVia: non_interactive` 승인에는 필요하다([운영 승인](operation-approval.md#중요-값-important_change)).
-- Proposal·ChangeSet 최상위 `aiDecisions[]`(≤50): `{kind: conflict|question, decidedBy: ai:<이름>, decision, reason, evidence, nodeId·conflictId | questionId·batchId?}`.
+- Proposal·ChangeSet 최상위 `aiDecisions[]`(≤50): `{kind: conflict|question|ledger, decidedBy: ai:<이름>, decision, reason, evidence, …}`.
+  `conflict`는 `nodeId`·`conflictId`, `question`은 `questionId`와 대상(Node의 `x-inferred` 질문은 `nodeId`와 `qi_` ID, 장부·Proposal 질문은
+  선택 `batchId`, 인터뷰 질문은 `nodeId` 없이 `interviewId`(`iv_`)), `ledger`는 장부의 AI 판단(`bulk decide --ai`)을 그 batch의
+  Proposal로 옮기는 항목이며 대상 필드는 `ledgerRevision`·`batchId`뿐이다.
   decider가 `ai`가 아니면 `AI_DECIDES_OFF`, 쓰기와 맞지 않으면 `AI_DECISION_MISMATCH`·`AI_DECISION_UNRECORDED`로 compile을 거부한다.
-  decider가 `ai`이면 Proposal이 해결하는 모든 충돌이 `ai:` `decidedBy`와 `aiDecisions` 항목을 가져야 한다(`AI_DECISION_UNRECORDED`).
+  decider가 `ai`이면 Proposal이 해결하는 모든 충돌과 Node `x-inferred` 질문이 `ai:` `decidedBy`와 `aiDecisions` 항목을 가져야 한다(`AI_DECISION_UNRECORDED`).
 - 충돌 항목 `resolution.decidedBy`(≤200자).
 - 사람의 확인 기록 `.inspan/decision-acks/dack_*.json`([decision-ack.schema.json](../schemas/decision-ack.schema.json)): 추가만 하고
   모델 스냅샷에 들지 않는다([AI 결정 피드](history.md#ai-결정-피드)).
@@ -118,7 +123,8 @@ config.json 바이트가 저널 머리와 같을 때만 `ai`와 그 범위를 �
 - 계약은 `code`, `ruleId`, `status` 같은 값과 필드 이름이다. 호스트 AI와 스크립트는 이 값으로 분기한다.
 - `message`·`suggestion`·경고 문장은 사람이 읽는 비계약 자유 문자열이다. 문구는 예고 없이 바뀔 수 있으며 파싱 대상이 아니다.
 - 사람용 보고는 Renderer 출력이나 호스트 AI가 사용자의 언어로 옮긴다. Core는 번역하지 않는다.
-- 계약 문서는 한국어, Agent 지침과 README 영어판은 영어다. 두 README는 기능·명령·한계를 같은 내용으로 유지한다.
+- 계약 문서는 한국어, Agent 지침과 README 영어판은 영어다. [모델링 프로토콜](modeling-protocol.md)은 예외로 Agent 지침처럼
+  대부분 영어다. 두 README는 기능·명령·한계를 같은 내용으로 유지한다.
 
 ## 검증과 기록
 
@@ -130,7 +136,7 @@ config.json 바이트가 저널 머리와 같을 때만 `ai`와 그 범위를 �
   경고로 낮추지 않으며, 품질 경고는 승인·Apply 정책이나 모델을 바꾸지 않는다. 경고가 없어도
   의미·구현은 unverified다. [읽기 전용 보고 계약](design-quality.md)을 따른다. `not_checked` 보고에만 선택 필드
   `reason`과 `brokenRecordCount`가 있다(`reported`에는 둘 다 금지).
-- `.inspan/cache`는 파생 인덱스만(`cache/transactions-index.json`). 재생성 가능한 캐시를 유일한 원본으로 사용하지 않음. 손상·부재 시 저널·원본 파일에서 다시 만들고, 쓸 수 없어도 작업은 실패하지 않음.
+- `.inspan/cache`는 파생 파일만(`cache/transactions-index.json`, `cache/drafts.json`, `cache/rule-checks.json`). 재생성 가능한 캐시를 유일한 원본으로 사용하지 않음. 손상·부재 시 저널·원본 파일에서 다시 만들고, 쓸 수 없어도 작업은 실패하지 않음.
 - 구현 파일·테스트 연결과 관찰은 [Artifact 계약](artifacts.md), 실제 검사와 보고 순서는 [구현 작업 흐름](implementation-workflow.md)으로 분리.
 - 테스트 실행 기록([test-run.schema.json](../schemas/test-run.schema.json))의 `summary`는 실행 보고와 기록의 `request` 두 곳 모두
   선택 필드 `failures`(문자열 1–200개, 각 1–500자)를 가진다. 세션이 보고한 실패 테스트 이름이며 Core는 출력에서 뽑지 않는다.

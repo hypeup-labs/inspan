@@ -21,18 +21,20 @@ host AI가 인벤토리와 실제 코드를 읽고 L0의 프로젝트 개념과 
 
 | 주석 | 위치와 내용 |
 | --- | --- |
-| `x-skeleton` | L0: `inventoryHash`, L1 영역의 `domains`, 용어 `terms`. L1: 영역 `slot`, 소유 파일 `modules`, 이후 만들 설계의 `plan` |
+| `x-skeleton` | L0: `inventoryHash`, L1 영역의 `domains`, 용어 `terms`(`term`과 선택적인 `aliases`·`avoid`·`meaning`), 어느 영역에도 두지 않는 경로 `unmapped`(`glob`·`reason`, 최대 200개). L1: 영역 `slot`, 소유 파일 `modules`, 이후 만들 설계의 `plan` |
 | `x-slot` | L2–L6 Node가 채우는 plan slot ID. Core가 `skeleton:<slot>` 근거에서 연결한다 |
 | `skeleton:outside` | 골격 밖의 설계가 필요한 경우 연산에 명시하는 근거 |
 
-plan 항목은 `slot`, `layer`, `type`, `title`과 선택적인 `modules`, `cardinality`를 가진다.
+plan 항목은 `slot`, `layer`, `type`, `title`과 선택적인 `aliases`, `boundary`(`includes`·`excludes`), `modules`, `cardinality`를 가진다.
 `cardinality: one`은 같은 slot을 여러 live Node가 채우는 것을 막는다. `many`는 여러 항목을 허용한다.
+파일의 소유는 L1·plan `modules`와 L0 `unmapped`의 glob 가운데 가장 구체적인 일치가 정하며, `unmapped`에 맞는 파일도 덮인 것으로 센다.
 폴더 소유권이 겹치거나, 알려지지 않은 slot을 쓰거나, 채워진 slot을 골격에서 제거하면 Core가 진단한다.
 골격을 바꾸거나 폐기·삭제하는 요청은 `skeleton_change`다. `standard`에서는 사람이 터미널에서 승인하고, 유효한 `all`에서는 AI가 이유·근거를 기록해 승인한다.
 골격 적용 후 L0/L1 Node는 별도 `transition_node` Proposal로 `draft`에서 `review`로 올린다.
 이 승격은 일반 승인 정책을 따르며, 내용 batch를 시작하기 전에 골격 자체의 초안 상태를 정리한다.
 
-내용 batch는 기존 골격을 참조한다. 골격 변경과 내용 확장을 같은 batch로 섞지 않는다. 스캔 Proposal은
+내용 batch는 기존 골격을 참조한다. scan 색인의 `bulk ledger init`은 적용된 골격이 없으면 `SKELETON_REQUIRED`로 거부한다(골격 없이 시작할 작은 앱은
+`--no-skeleton`, [scanner](scanner.md#index와-장부)). 골격 변경과 내용 확장을 같은 batch로 섞지 않는다. 스캔 Proposal은
 `--inventory`·`--index`로 검증하고 `scan:sf_…` 근거의 실제 파일·식별자와 출처 최신성을 확인한다.
 명시적 근거로 설명할 수 없는 결론은 `inferred`와 열린 추정 질문으로 남긴다.
 

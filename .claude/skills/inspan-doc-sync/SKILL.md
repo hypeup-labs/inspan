@@ -50,7 +50,7 @@ Test behavior changes go to [tests/README.md](../../../tests/README.md).
 2. Check each against `src/`, `schemas/` and `.venv/bin/python -m inspan <cmd> --help`.
 3. Find stale names quickly:
    ```bash
-   grep -rnE "core_query|core_resources|report_renderer|report_text|gui_[a-z]+\.py|cli_[a-z]+\.py|src/inspan/[a-z_]+\.py" docs guide agents adapters README*.md src/inspan
+   grep -rnE "core_query|core_resources|report_renderer|report_text|gui_[a-z]+\.py|cli_[a-z]+\.py|src/inspan/[a-z_]+\.py" docs guide agents adapters README*.md pyproject.toml src/inspan
    grep -rnE "20[0-9]{2}-[0-9]{2}|미커밋|예정|pre-release|not yet" docs guide README*.md
    ```
-4. Run `inspan-verify` for docs: `test_agent_docs` plus every test that names the doc.
+4. Run `inspan-verify` for docs: `test_agent_docs`, `test_doc_constants` (it pins values the docs copy from constants) plus every test that names the doc.

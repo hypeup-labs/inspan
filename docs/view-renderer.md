@@ -106,10 +106,10 @@ View 레코드가 깨졌으면 `BROKEN_RECORD`다. 모델에 다른 오류(잘�
 | `current` / `unrecorded` | 파일이 렌더링과 같다. 최신 관찰이 그 바이트면 `current`, 아니면 `unrecorded` |
 | `stale` | 파일이 Core가 예전에 쓴 렌더링(기준선 관찰의 SHA-256)이다. 모델 변경, 병합, 옛 checkout으로 생긴다 |
 | `unwritten` | 기준선 관찰이 없다. 표지를 준 원본이 그대로다 |
+| `edited` | 그 밖: Core가 쓴 적 없는 바이트, 곧 손편집 |
 
 기준선은 지금 Artifact로 남긴 관찰이다(`basis.artifactHash`가 지금 Artifact의 hash, `generated_docs.baseline`). 표지 전에 등록 파일로 남긴
 관찰은 손글 바이트라 세지 않는다. 표지·경로를 바꾸는 변경도 검토되므로, 그 뒤의 첫 쓰기는 `unwritten`이고 acknowledgement가 없어도 된다.
-| `edited` | 그 밖: Core가 쓴 적 없는 바이트, 곧 손편집 |
 
 **쓰기**(`inspan render --doc PATH`(반복), `--docs`: `current`가 아닌 생성 문서 전부, `write_generated_docs`).
 쓰기 gate 하나 안에서 판정하고, 쓰기 직전에 파일 SHA를 다시 읽어 바뀌었으면 `GENERATED_DOC_CHANGED`로 거부한다.

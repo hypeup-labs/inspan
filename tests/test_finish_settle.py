@@ -2,6 +2,7 @@
 draft-settle Proposal and the path of `change`, with the approval policy of `answers` + `change`."""
 import _paths  # noqa: F401
 import json
+from pathlib import Path
 
 from test_ai_decides import turn_ai_decides
 from test_finish import FinishFixture, OUTPUT
@@ -105,7 +106,7 @@ class FinishSettleTests(FinishFixture):
         self.assertEqual((again['status'], again['parts'], [row['code'] for row in again['pending']]),
                          ('pending', [], ['SETTLE_PENDING_ELSEWHERE']))
         # The person approves it; the next --settle call applies the approved request.
-        prepared = self.directory / 'design' / part['proposal'].rsplit('/', 1)[-1].replace('.proposal.', '.prepared.')
+        prepared = self.directory / 'design' / Path(part['proposal']).name.replace('.proposal.', '.prepared.')
         request = json.loads(prepared.read_text())
         self.save(f'design/{prepared.name.replace(".prepared.", ".approval.")}', {
             'status': 'approved', 'requestHash': request['requestHash'],

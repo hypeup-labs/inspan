@@ -39,7 +39,7 @@ def add_report(commands, project):
     sub.add_argument('--top-impact', type=int, help='Nodes listed in the impact section (1..100, default 10)')
     sub.add_argument('--recent', type=int, help='recent changes listed (1..100, default 20)')
     sub.add_argument('--diagram', choices=DIAGRAMS, default='auto',
-                     help='full graph, layer summary or none (default: auto, summary above 300 Nodes)')
+                     help='full graph, layer summary or none (default: auto, summary above 40 Nodes or 60 in one column)')
     sub.add_argument('--no-drift', action='store_true', help='skip the drift section (no Git reads)')
     sub.add_argument('--lang', choices=REPORT_LANGUAGES, default='en', help='report language (default: %(default)s)')
 
