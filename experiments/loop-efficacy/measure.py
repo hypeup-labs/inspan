@@ -89,7 +89,12 @@ def inspan_texts(root):
             node = json.loads(path.read_text(encoding='utf-8'))
         except ValueError:
             continue
-        body = json.dumps(node.get('content', {}), ensure_ascii=False)
+        content = node.get('content') or {}
+        # only the specification text: description, acceptance criteria, parameters, formula and examples;
+        # decision records and other bookkeeping fields quote old values on purpose
+        spec_fields = {k: content.get(k) for k in ('description', 'acceptanceCriteria', 'parameters', 'formula',
+                                                   'conditions', 'examples') if k in content}
+        body = json.dumps(spec_fields, ensure_ascii=False)
         text = f'{node.get("title", "")}\n{node.get("summary", "")}\n{body}'
         for p in (node.get('content') or {}).get('parameters') or []:
             if isinstance(p, dict) and p.get('name') in spec.ALL_RULES:
