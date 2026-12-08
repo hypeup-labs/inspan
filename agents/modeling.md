@@ -614,9 +614,10 @@ from structural success. Submit dependent edits together, not in partial writes.
 
 Save the Proposal under `design/`, then perform real contract/context checks with
 `inspan validate-proposal`. It prints `{status, scope: "proposal", errors, warnings}` and
-exits 0 when passed, 1 when `errors` is nonempty, and 2 on input/store errors. With
-`--project` it runs the same content and patch checks as `compile`, naming each failure by
-its `opId`. Fix every error before compiling; read `warnings` (for example unmapped content).
+exits 0 when passed, 1 when `errors` is nonempty, 2 on input/store errors, 75 on `STORE_BUSY`
+(run it again) and 64 on usage errors. With `--project` it runs the same content and patch
+checks as `compile`, naming each failure by its `opId`. Fix every error before compiling; read
+`warnings` (for example unmapped content).
 `inspan change` runs the same validation first (exit 1, nothing written), so a session that applies
 needs no separate `validate-proposal`, except for a Proposal that cites a scan or section index:
 `change` takes no `--inventory`/`--index`, so validate it with them first. Warnings `change` prints

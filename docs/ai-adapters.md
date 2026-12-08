@@ -201,7 +201,7 @@ Core 잠금을 따르는 로컬 작업 사이의 보장이다. 잠금을 따르�
 
 ## Claude Code hook
 
-선택 설치다. hook 넷과 권한 규칙 둘을 함께 설치한다. 넷 다 모델이나 파일을 쓰지 않는다. 문맥 hook 셋은 편집·프롬프트를 막지 않고,
+선택 설치다. hook 넷과 권한 규칙 다섯(`PERMISSION_DENY`)을 함께 설치한다. 넷 다 모델이나 파일을 쓰지 않는다. 문맥 hook 셋은 편집·프롬프트를 막지 않고,
 `PreToolUse` 가드만 도구 호출을 거부하거나 사람에게 넘긴다(아래 [승인·저장소 가드](#승인저장소-가드)).
 
 | 이벤트 | 명령 | 에이전트에게 주는 것 |
@@ -227,7 +227,7 @@ anchor) 잠금을 놓은 뒤 Git을 읽으며, 캐시를 쓰지 않는다. 예�
 | `PostToolUse`(Edit·Bash 공통) | 편집한 파일의 Artifact에 표지가 있으면 다른 검사 없이 한 줄만 낸다. 파일이 Core가 쓴 바이트(`generated_docs.written_by_core`가 `written`: `render --doc`, checkout 복원)면 메모가 없다. 손편집(`edited`)이면 `Inspan note on PATH: generated from View v_… (a rendering of the model). A hand edit here is not design: change the Nodes by Proposal, then inspan render --doc PATH. Until then open-items lists it under docs (edited).`, 아직 쓴 적 없는 원본(`unwritten`)이면 `render --doc`이 이 바이트를 바꾸니 편집의 결정을 먼저 Node로 옮기라는 줄이다. 판정할 수 없으면 마지막 문장 없이 첫 줄. 잘못된 표지면 malformed 문구와 `inspan open-items --category docs`. 지운 생성 문서에는 메모가 없다(open-items의 `missing`) |
 | `SessionStart` | `Generated docs (read freely; change the Nodes, never these files): PATH, … (N)`(5개까지, 나머지는 수). 파일 SHA가 기준선 관찰에 없는 문서(`generated_docs.hand_edited`: 기준선 관찰이 있을 때만)가 있으면 `; edited by hand: PATH, …: inspan open-items --category docs`. `MAX_CONTEXT` 안에서 자른다 |
 
-세션 폴더(hook 입력의 `cwd`)가 Inspan 프로젝트 밖이거나 실행 잠금 파일이 아직 없으면(새 clone) 두 문맥 hook은 조용하다. `--adapter` 없이 managed 프로젝트로 시작하는 init(`--preset greenfield|lite`)은 출력 `next`에서 이 설치를 권한다. `--adapter`를 선택하면 그 안내를 선택한 호스트의 시작·재로드 안내로 바꾸며 hook은 설치하지 않는다.
+세션 폴더(hook 입력의 `cwd`)가 Inspan 프로젝트 밖이거나 실행 잠금 파일이 아직 없으면(새 clone) 세션 폴더로 프로젝트를 찾는 두 문맥 hook(`SessionStart`·`UserPromptSubmit`)은 조용하다. `--adapter` 없이 managed 프로젝트로 시작하는 init(`--preset greenfield|lite|loop`)은 출력 `next`에서 이 설치를 권한다. `--adapter`를 선택하면 그 안내를 선택한 호스트의 시작·재로드 안내로 바꾸며 hook은 설치하지 않는다.
 다른 호스트(Codex, Cursor, Gemini CLI, Copilot)에는 hook이 없다. 그 호스트에서 쓴 코드의 등록·연결은 인계 게이트
 (`inspan implementation-check`, `inspan open-items --fail-on loop`)와 CI(`--fail-on merge`)만 잡는다. 그 게이트는 Implementation 역할(`inspan agent show implementation --section implementation-handoff`)이 적는다.
 

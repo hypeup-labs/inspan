@@ -43,7 +43,8 @@ GUI는 사람용입니다. host AI는 공통 역할 지침에 따라 CLI를 사�
 알림을 읽거나 접는 동작은 변경 승인이나 사람의 확인 기록을 대신하지 않습니다.
 
 Node를 고르면 상세 패널에서 내용을 확인합니다. 많은 목록은 “더 보기”로 나머지를 읽습니다.
-코드가 그 Node에 적힌 식별자를 버렸으면 머리에 「설계 뒤처짐」(Design lag) 배지와 사라진 용어가 보입니다([설계 지연](https://github.com/hypeup-labs/inspan/blob/main/docs/open-items.md#설계-지연lag)).
+코드가 그 Node에 적힌 식별자를 버렸으면 머리에 「설계 뒤처짐」(Design lag) 배지와 사라진 용어가 보입니다.
+그 상태를 해소하는 방법은 [코드 연결](code-linking.md)에 있습니다.
 
 추정(`estimate`) 배지는 아직 답하지 않은 가정이 있는 초안을 나타냅니다. 구현 요구사항으로 사용하기 전에
 연결된 질문을 읽습니다. 남은 일의 다음 범주에서 관련 작업을 확인할 수 있습니다.
@@ -85,7 +86,8 @@ flowchart TD
 패널을 연 뒤 요청이나 모델이 바뀌면 다시 검토해야 합니다.
 
 중요 값(`content.x-important`)을 깨는 변경도 여기서 사람이 결정할 수 있습니다.
-골격 변경이나 승인 정책 완화의 사람 승인은 터미널에서 처리합니다. 유효한 AI 범위가 `all`이면 호스트는
+승인 정책 완화, 골격 변경, 답 없이 열린 `owner: human` 질문이나 그 owner를 없애는 변경, 코드 이관 설정 변경의
+사람 승인은 터미널에서 처리합니다. 유효한 AI 범위가 `all`이면 호스트는
 사람의 GUI를 대신 조작하지 않고 CLI의 AI 결정 경로를 사용합니다.
 repair·영구 삭제·복구도 각각의 CLI 절차를 사용합니다.
 거부 기록은 지우거나 덮어쓰지 않습니다. 다시 제안할 때는 새 Proposal 이름을 사용합니다.
@@ -181,4 +183,4 @@ node --test "src/inspan/gui/static/tests/*.test.mjs"
 .venv/bin/python tools/build_tokens.py --check
 ```
 
-검사 범위와 실행 방법은 [테스트 안내](https://github.com/hypeup-labs/inspan/blob/main/tests/README.md), 화면별 계약은 [GUI 문서](https://github.com/hypeup-labs/inspan/blob/main/docs/gui.md)를 따릅니다.
+검사 범위는 [테스트 안내](https://github.com/hypeup-labs/inspan/blob/main/tests/README.md)와 [개발 가이드](development.md)에 있습니다.

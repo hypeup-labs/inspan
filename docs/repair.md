@@ -6,7 +6,7 @@
 ## 목표
 
 - 외부 편집 등으로 스키마가 깨지거나 JSON이 깨진 Node·Edge·View를 Core 쓰기로 고친다.
-- 다른 쓰기 경로로는 고칠 수 없다. compile(`proposal_compiler._compile_proposal`의 `validate_project`), prepare(`apply_engine._prepare`의
+- 다른 쓰기 경로로는 고칠 수 없다. compile(`proposal_compiler._compile_proposal`의 `check_snapshot`), prepare(`apply_engine._prepare`의
   `check_documents`), rollback(`rollback.prepare_rollback`의 `check_model`), erasure(`erasure._build`의 `check_model`)가 모두 변경 전
   모델의 오류로 거부하고, `agents/common.md`("Do not directly rewrite managed model files")가 AI의 파일 직접 편집을 금지한다.
 - 고친 결과와 깨진 바이트를 모두 저널에 남긴다.

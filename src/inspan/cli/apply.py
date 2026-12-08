@@ -878,8 +878,9 @@ def run_change(args, project):
     The plan and prepared request are written (both, after prepare, before apply) as `compile --out` and
     `prepare --out` would write them; apply re-derives the approval requirement under the lock like `apply`.
     Exit codes: 0 applied, 1 Proposal errors (nothing written), 2 an error, an apply that refused (StepError: the
-    result names the written files) or did not commit, CHANGE_APPROVAL when the request needs a person's approval,
-    OBSERVE_INCOMPLETE when it was applied but --observe could not record every observation.
+    result names the written files) or did not commit, 75 instead of 2 for a retryable error or refusal (STORE_BUSY),
+    CHANGE_APPROVAL when the request needs a person's approval, OBSERVE_INCOMPLETE when it was applied but --observe
+    could not record every observation.
     """
     decide = ai_decide_args(args)  # takes --reason as the decision's reason when --ai-decide is given
     check_observe_reason(args, project)

@@ -222,9 +222,9 @@ def parser():
         owner.add_argument("--wait", type=float, default=argparse.SUPPRESS, metavar="SECONDS",
                            help=f"retry a busy project gate for up to SECONDS before STORE_BUSY (default: {READ_WAIT:g} "
                                 "for commands that only read the store, 0 for apply, change, recover, init, gui, adapter, "
-                                "finish, fix, record, change-review accept, decisions ack, important keep and config "
-                                "loop-mode|ai-decides; config ai.writeWait, when set, for apply, change, recover, finish, "
-                                "fix, record, accept, ack and keep)")
+                                "finish, fix, audit, record, change-review accept, decisions ack, important keep and "
+                                "config loop-mode|ai-decides|migration on|off; config ai.writeWait, when set, for apply, "
+                                "change, recover, finish, fix, record, accept, ack and keep)")
     commands = cli.add_subparsers(dest="command", required=True, metavar="<command>")
     for name, module in COMMANDS:
         module.PARSERS[name](commands, project)

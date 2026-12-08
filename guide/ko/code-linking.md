@@ -23,7 +23,7 @@ flowchart TD
 `implements`·`verifies` 외에 `follows`(따름), `deviates`(예외), `consumes`(사용)도 있습니다.
 `suggested`는 제안 상태, `confirmed`는 확정 상태입니다.
 
-살아 있는 L6 Node의 마지막 confirmed `verifies` binding을 제거하려면 명시적 승인이 필요합니다.
+레이어와 관계없이 살아 있는(deprecated가 아닌) Node의 마지막 confirmed `verifies` binding을 제거하려면 명시적 승인이 필요합니다.
 `standard`에서는 사람이 승인하고, 유효한 AI 범위 `all`에서는 AI가 이유·근거를 기록해 승인할 수 있습니다.
 테스트를 옮겼다면 같은 Proposal에 대체 binding을 포함합니다.
 
@@ -223,7 +223,7 @@ Artifact를 지워도 과거에 등록한 폴더의 검사 범위는 사라지�
 이관이 끝난 Node의 사라진 용어와 대체 이름 누락은 다시 일반 `lag`로 검사합니다.
 이관 작업은 [cutover 절차](scan-workflow.md)에서 확인합니다.
 
-`fix --why`, 관찰 기록의 `--reason`·`--ai`, 테스트 실행은 지연을 지우지 않습니다. 기준과 예외는
+`fix --why`, 관찰 기록의 `--reason`·`--ai`, binding, 테스트 실행, 영향 검토, Git 연결은 지연을 지우지 않습니다. 기준과 예외는
 [설계 지연](https://github.com/hypeup-labs/inspan/blob/main/docs/open-items.md#설계-지연lag)과 [x-notInCode](https://github.com/hypeup-labs/inspan/blob/main/docs/content-schemas.md#코드에-없는-용어-x-notincode)에 있습니다.
 
 ### 생성 문서

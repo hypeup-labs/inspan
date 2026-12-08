@@ -40,6 +40,13 @@ inspan bulk status catalog-3.json
 - 제안 분류는 파일 종류만 본다: UTF-8 텍스트는 `reference`, 그 외는 `exclude`. 폴더 이름으로 `design`을 추측하지 않는다.
 - 규칙은 상대 경로 glob(`**`는 폴더 경계를 넘고 `*`·`?`는 한 조각 안, `/`로 시작하거나 `.`·`..` 조각이 있으면 `INVALID_RULE`)이며 순서대로 적용해 마지막 일치가 이긴다. `--file`로 적은
   사람 결정은 규칙보다 우선하고 이후 규칙에 덮이지 않는다. `--rules-from <이전 카탈로그>`는 그 규칙과 파일별 결정을 경로로 재적용한다.
+- `classify`에는 `--actor`나 `--ai` 중 하나가 필요하다. [AI 결정 모드](operation-approval.md#ai-결정-모드)에서는 AI가
+  `bulk classify CATALOG --ai NAME --note TEXT --evidence REFERENCE DESCRIPTION --project <앱>`(`--rule` 또는 `--file … --as`)으로 분류한다.
+  `--project`가 없으면 `INVALID_INPUT`, 그 프로젝트의 decider가 `ai`가 아니면 `AI_DECIDES_OFF`다. `--note`(이유, 1..1000자)와
+  `--evidence`(1..20번)가 필요하다. `--ai`를 `--actor`나 `--rules-from`(재적용은 이전 분류의 기록자를 보존한다)과 함께 주거나 `--ai` 없이
+  `--evidence`를 주면 `INVALID_INPUT`이다. AI의 `exclude`는 유효한 `approval.aiScope: all`에서만 받고(아니면 `AI_NOT_DECIDABLE`) `scope: all`을
+  남긴다. AI가 분류한 파일과 규칙에는 `actor: ai:<이름>`·`via: ai_decision`·`evidence`가 붙는다. `--project`가 AI 결정 모드 프로젝트이면
+  `--actor`(사람)의 분류는 대화형 터미널에서만 받는다(`NON_INTERACTIVE_APPROVAL`, 장부의 프로젝트를 쓰는 `bulk decide`도 같다).
 - 파일 ID는 내용 해시(`f_` + 16자리)라 파일을 옮겨도 같고, 같은 내용이 둘이면 경로 순서로 `.2`, `.3`을 붙인다.
 
 ## ② 구역 색인
@@ -85,6 +92,10 @@ inspan bulk link ledger-2.json b_01_vision --proposal-file proposal.json --out l
 inspan compile proposal.json --project /path/to/app --out plan.json   # 이후 prepare → approve → apply는 그대로
 ```
 
+- `ledger init`은 색인 하나와 초기화된 프로젝트 하나(`--project` 필수)로 장부를 시작한다. scan 색인(`origin: scan_inventory`)이면
+  프로젝트에 적용된 골격([스캔 작업 흐름](scan-workflow.md#1-인벤토리와-골격))이 있어야 하고, 없으면 `SKELETON_REQUIRED`다. 골격 없이 시작할
+  작은 앱은 `--no-skeleton`을 주며 장부에 `noSkeleton: true`가 남는다. `--no-skeleton`은 scan 색인이 아니거나 골격이 이미 적용됐거나
+  `ledger latest`에 주면 `INVALID_ARGUMENT`다. 골격의 `inventoryHash`가 색인의 인벤토리와 다르면 장부를 쓰되 stderr에 `SKELETON_STALE`을 낸다.
 - 장부가 세는 단위는 잎 구역과 자기 본문이 있는 상위 제목 구역이다. `--group`은 그 제목 아래 단위 전부, `--section`은 하나,
   `--path <glob>`(반복 가능)는 경로가 맞는 파일의 단위 전부다. 셋은 함께 쓸 수 있고 합집합이다. 코드 파일처럼 제목으로 자르지 않는
   파일은 파일 하나가 구역 하나라 `--path`로 폴더를 고른다.

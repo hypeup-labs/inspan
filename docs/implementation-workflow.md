@@ -42,7 +42,7 @@ binding 초안의 대상 ChangeSet(`implementation_check.design_targets`)으로�
    고치지 않았는데 설계 문맥이 바뀐 파일(등록만 고친 파일 포함)은 `--reason`(파일에서 확인한 내용), `--impact-review` 또는
    `--test-run`으로 기록한다([재관찰](artifacts.md#설계만-바뀐-파일의-재관찰)). AI 결정 모드가 아닌 루프 모드에서는 `--reason`을 받지 않는다. 마지막 관찰
    뒤의 커밋이 확인되지 않은 바이트로 바꾼 파일도 근거가 있어야 한다([세션 밖 커밋](artifacts.md#세션-밖-커밋)). person decider에서는 그 커밋을
-   읽고 보고하며 되돌리지 않는다. AI 결정 모드에서는 AI가 그 커밋을 읽고, 기록된 결정(`basis` `user_explicit`·`source_explicit`)과
+   읽고 보고하며 되돌리지 않는다. AI 결정 모드에서는 AI가 그 커밋을 읽고, 기록된 결정(`basis` `user_explicit`·`source_explicit`, 또는 `x-important`가 표시한 값)과
    어긋나는 부분만 새 변경으로 되돌리고(역사는 고치지 않는다, `inferred` Node와의 어긋남은 보고만) 테스트를 돌린 뒤
    `--ai ai:<name> --reason … --evidence …`로 남긴 것과 되돌린 것을 기록한다([AI 결정](artifacts.md#ai-결정),
    [Git 연동](git-integration.md)). 인계에는 되돌린 커밋마다 SHA, KEY, `decisionId`를 적는다. 테스트 파일도 이렇게 기록하므로
@@ -88,7 +88,7 @@ baseline으로 남겨(`baselines`) 영향 검토 범위를 막지 않게 하고,
 결정 이유에 그것을 적는다. 후보가 여럿이면 오류가 남고 메시지가 후보를 든다([이름이 바뀐 테스트](code-linking.md#이름이-바뀐-테스트)).
 프로젝트 전체 게이트(`projectGate`)와 범위 밖 항목 수(`elsewhere`)는 따로 보고한다. Core는 여전히 테스트를 실행하지 않는다.
 결과마다 `blockedOn`은 `done`이 아닌 이유를 고정 순서(`implementation_check`, `scope_gate`, `ai_work`, `review_errors`, `test_run`,
-`approval`)로 모두 담고(`done`이면 `[]`), `humanItems`는 사람 몫 항목 수다. 오케스트레이터는 `status`·`exitCode`와 함께 이 목록으로 다음 일을 고른다
+`ai_decision`, `approval`, `human_decision`)로 모두 담고(`done`이면 `[]`), `humanItems`는 사람 몫 항목 수다. 오케스트레이터는 `status`·`exitCode`와 함께 이 목록으로 다음 일을 고른다
 ([finish](cli.md#구현-마무리-finish)). `fix`도 같다.
 연결 Proposal이 승인에서 멈추면(4) 같은 명령을 다시 실행해도 같은 초안이면 새 Proposal 파일을 쓰지 않고 그 파일을 다시 쓴다.
 AI 결정 모드에서는 첫 호출부터 결정을 준다: `change --ai-decide …`가 설계 변경을, `finish --bind … --ai … --reason … --evidence …`가 연결
@@ -135,7 +135,7 @@ managed 프로젝트의 인계 조건은 `implementation-check`의 `complete`와
 테스트 실행이 실패한 Node를, `edits`는 Core 밖에서 고친 모델 파일을 잡는다: 세션이 자기 범위 Node를 직접 고치거나 그 테스트가 실패하면
 `finish`가 `done`이 되지 않는다. `lag`는 Node가 적은 식별자를 코드가 버린 설계 지연이다: Node를 고치거나 `content.x-notInCode`를 쓰는
 Proposal로만 풀리고, 관찰·binding·`fix --why`로는 풀리지 않는다([설계 지연](open-items.md#설계-지연lag)). `docs`는 View의 렌더링이 아닌
-생성 문서다: 바꾼 Node의 생성 문서는 `inspan render --doc PATH`로 다시 쓰기 전까지 `finish`를 막는다([생성 문서](open-items.md#생성-문서docs)). CI는 여기에 `questions,conflicts,deferred,rules`를 더한 머지 게이트(`--fail-on merge`)를 돌린다
+생성 문서다: 바꾼 Node의 생성 문서는 `inspan render --doc PATH`로 다시 쓰기 전까지 `finish`를 막는다([생성 문서](open-items.md#생성-문서docs)). CI는 여기에 `questions,conflicts,deferred,rules,drafts`를 더한 머지 게이트(`--fail-on merge`)를 돌린다
 ([루프 게이트와 머지 게이트](open-items.md#루프-게이트와-머지-게이트)).
 
 ## 구현과 검증 범위

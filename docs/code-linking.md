@@ -238,13 +238,13 @@ Git 조회는 `git_read`의 읽기 전용 명령(`diff --name-only` 포함)만 �
 
 ### managed 프로젝트의 연결 흐름
 
-처음부터 inspan으로 만드는 프로젝트(config `implementation.managed`. `init --preset greenfield|lite`가 `roots: ["."]`로 켠다)는
+처음부터 inspan으로 만드는 프로젝트(config `implementation.managed`. `init --preset greenfield|lite|loop`가 `roots: ["."]`로 켠다)는
 코드를 빠짐없이 등록하고 confirmed로 연결한다. scan으로 붙인 프로젝트는 키가 없고 파일 단위 연결 그대로다.
 출력만 따라가면 되도록 각 단계가 다음 명령을 낸다.
 
 | 단계 | 명령 | 다음을 알리는 곳 |
 | --- | --- | --- |
-| 시작 | `inspan init <앱> --preset greenfield` 또는 `--preset lite` | 출력 `next`: hook 설치, 아래 순서, 게이트 |
+| 시작 | `inspan init <앱> --preset greenfield`, `--preset lite` 또는 `--preset loop` | 출력 `next`: hook 설치, 아래 순서, 게이트 |
 | 편집 hook(선택, Claude Code만) | `inspan adapter install claude --hook` | 코드 파일을 쓰면 미등록 파일·binding 없는 파일을 바로 알리고 다음 명령(`inspan finish <chg>`, 고를 ChangeSet이 없으면 초안 명령)을 적는다([hook](ai-adapters.md#claude-code-hook)) |
 | 설계 변경 | `inspan change design/NAME.proposal.json` | 바꾼 구현 대상 레이어 Node가 코드를 기대하면(이미 연결돼 있어도) 출력 `next`(텍스트는 `Next:`)의 `inspan finish <chg>`. 승인이 필요해 `inspan apply <prepared>`로 적용하면 그 출력의 `next`에 같은 명령 |
 | 코드 작성 | (호스트 AI) | |
@@ -253,7 +253,7 @@ Git 조회는 `git_read`의 읽기 전용 명령(`diff --name-only` 포함)만 �
 | 코드만 고친 버그 | `inspan fix --why "버그와 원인" [--file PATH] [--bind PATH=KEY]`, 테스트 뒤 `inspan fix --ran $? --output design/test.out --token …`(뒤에 `--`와 테스트 명령) | 설계 ChangeSet 없이 고친 파일을 잇고 관찰·기록한다([fix](cli.md#코드만-고치기-fix), [forNodes](artifacts.md#코드만-고친-연결-fornodes)) |
 | 단계별(필요할 때) | `implementation-check <chg> --suggest-out …` → `change … --observe` → `artifact-observation record` → `test-run record` → `impact-review record` | finish가 쓰는 같은 Core 함수 |
 | 게이트(프로젝트 전체) | `inspan open-items --fail-on loop`(`code,implementation,coverage,tests,edits,lag,docs`) | 항목마다 `next`. 통과가 인계 조건 |
-| CI | `inspan guard ci`의 워크플로(`init --preset loop`가 파일로 쓴다) | 머지 게이트 `--fail-on merge --no-ledger`(루프 게이트에 `questions,conflicts,deferred,rules`, `--project <앱 경로>`) |
+| CI | `inspan guard ci`의 워크플로(`init --preset loop`가 파일로 쓴다) | 머지 게이트 `--fail-on merge --no-ledger`(루프 게이트에 `questions,conflicts,deferred,rules,drafts`, `--project <앱 경로>`) |
 
 - Git이 없어도, 첫 커밋 전이어도 같은 순서로 돈다(`scope.source: filesystem | unborn`).
 - 게이트에 `code`가 드는 이유: 등록 파일을 고친 뒤 커밋했거나 Git이 없으면 바뀐 파일로 잡히지 않아 `implementation`의
@@ -285,7 +285,7 @@ Git 조회는 `git_read`의 읽기 전용 명령(`diff --name-only` 포함)만 �
   병합된 바이트가 최신 관찰과 다르면 `changed`로 남아 다시 관찰한다.
 - hook이 없는 호스트(Codex, Cursor, Gemini CLI, Copilot)에서는 작업 중에 알려 주는 장치가 없다. 인계 게이트와 CI가 유일한 장치다.
 - lite(`implementation.findings: warn`)는 확인이 `complete`로 끝나지만 `coverage`는 계속 세므로 게이트는 같다.
-- 이미 만든 greenfield·lite 프로젝트는 자동으로 바뀌지 않는다. `update_config`로 켠 뒤 `coverage` 항목의 `next`로 한꺼번에 등록한다.
+- 프리셋 없이 만든 프로젝트는 `update_config`로 `implementation.managed`를 켠 뒤 `coverage` 항목의 `next`로 한꺼번에 등록한다([관리 범위](cli.md#관리-범위implementationmanaged)).
 
 #### 초안 파일 이름과 제출 명령
 
@@ -373,7 +373,7 @@ Git 저장소가 아니면 `--changed-file`로 목록을 직접 받는다. 첫 �
 | --- | --- |
 | 바뀐 코드 파일이 등록되지 않았고 ChangeSet이 구현 대상 레이어 Node를 바꿈(`unregistered_change`). 코드 판정은 drift와 같다(`drift.code_role`): `source`·`test`, 또는 등록 Artifact와 확장자가 같은 `asset` | 오류 |
 | 그 밖의 바뀐 미등록 파일: `doc`·`config`·`generated`, 등록 Artifact에 없는 확장자의 `asset`(locale JSON·SVG 등), 또는 구현 대상 레이어 Node를 바꾸지 않은 설계·등록 전용 ChangeSet(`unregistered_other_change`). 서드파티 폴더(`node_modules` 등, 그 폴더 자체인 심볼릭 링크 경로 포함)의 경로는 항목 대신 `thirdParty{count, folders, line}` 한 줄로 센다(`n third-party paths changed (node_modules): not checked`) | 경고 |
-| ChangeSet이 바꾼 Node 중 구현 대상 레이어(L3–L6 기본)에 파일·단위 연결이 하나도 없음 | 오류 |
+| ChangeSet이 바꾼 Node 중 구현 대상 레이어(L3–L6 기본)에 파일·단위 연결이 하나도 없음. `content.x-*` 주석 키만 고친 Node와 draft·review·approved 사이 전이만 한 Node는 바꾼 Node가 아니고(같은 ChangeSet의 설계 변경이 확정 Edge로 닿으면 센다) 구현 대상 레이어의 것은 결과의 `annotationOnly`에 적힌다 | 오류 |
 | 바뀐 등록 파일의 최신 관찰 상태가 `current`가 아님(`changed`·`unobserved`·`missing`·`unreadable` 모두, `stale_observation`) | 오류(관찰 다시 기록 필요) |
 | 바뀐 파일의 선언 단위를 소스 스캔이 텍스트에서 찾지 못함(`missing_unit`) | 경고 |
 | 그 파일이 테스트 코드임: `condition`이 없고 confirmed `verifies` binding이 있음. 선언한 테스트가 사라졌다(`test_unit_missing`, 이 파일에서는 `missing_unit` 대신). 이름이 바뀐 테스트면(본문이 같거나, 같은 자리이거나, 본문이 비슷함) 항목에 `renamedTo{name, line, why}`가 붙고 `finish`·`fix` 첫 호출이 단위 이름을 바꾼다. 후보가 여럿이면 `renameCandidates`([이름이 바뀐 테스트](#이름이-바뀐-테스트)) | 오류 |
@@ -488,7 +488,8 @@ authored는 자기 신고다. Core가 보장하는 것은 범위와 파일 존�
 
 #### 설계 레이어 변경의 전이 범위
 
-ChangeSet이 바꾼 Node(생성·수정·상태 전환·삭제. 삭제한 Node의 레이어는 휴지통에서 읽는다) 중 구현 대상 레이어 밖
+ChangeSet이 바꾼 Node(생성·수정·상태 전환·삭제. 삭제한 Node의 레이어는 휴지통에서 읽는다. 위와 같이 `x-*` 주석 키만 고친 Node와
+draft·review·approved 사이 전이만 한 Node는 빠진다) 중 구현 대상 레이어 밖
 Node(`designNodes`)가 있으면, 기록된 영향 후보(`impacts`) 가운데 지금 구현 대상 레이어에 있는 Node가 모두 이 ChangeSet의
 구현 범위다(`impactScope`). L1 규칙의 30,000 → 40,000 변경에 L5 검사 코드가 그대로면 `incomplete`인 이유다. 같은
 ChangeSet이 구현 대상 레이어 Node도 바꿨으면 그 Node를 거쳐서만 후보가 된 Node도 범위에 든다. 구현 대상 레이어 Node만

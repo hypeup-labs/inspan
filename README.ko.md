@@ -98,7 +98,7 @@ CI에서 macOS·Linux·Windows와 Python 3.10·3.14 조합의 실행을 검증�
 `--adapter`를 생략하면 AI 지침 파일은 바꾸지 않습니다. Claude hook은 별도로
 `inspan adapter install claude --hook --project my-project`를 실행해야 설치됩니다.
 
-`init`은 기존 앱 폴더에 빈 설계 저장소를 만듭니다. 앱 소스 구조를 강제하지 않으며, 기존 `.inspan`이 있으면 덮어쓰지 않습니다.
+`init`은 앱 폴더에 빈 설계 저장소를 만들며, 상위 폴더만 있으면 앱 폴더도 만듭니다. 앱 소스 구조를 강제하지 않으며, 파일이 든 `.inspan`이 이미 있으면 덮어쓰지 않습니다.
 `config.json`은 타입 카탈로그의 모든 타입에 내장 content 스키마를 연결합니다. L2·L6 타입은 인수 조건이 필요하고,
 L1 업무 규칙·계산·권한·정책은 정해진 구조를 씁니다. [Content 스키마](https://github.com/hypeup-labs/inspan/blob/main/docs/content-schemas.md#새-프로젝트의-연결)를 참고하세요.
 

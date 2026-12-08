@@ -114,7 +114,8 @@ python3 tests/evals/run.py --compare runs/claude-a runs/claude-b --out runs/a-vs
 
 1. 시작 프로젝트를 만든다: `init_project`(project.json의 `init.mode` 또는 `init.preset`), `files/` 복사, 프로젝트 Proposal,
    과제 `setup.proposals`, `setup.merge`. 각 Proposal은 Core로 compile → prepare → apply한다. 승인이 필요하면 합성 승인을 쓴다
-   (`approvedBy: "inspan-evals setup (synthetic fixture approval, not a human decision)"`, `approvedVia` 없음).
+   (`approvedBy: "inspan-evals setup (synthetic fixture approval, not a human decision)"`, `approvedVia: interactive_tty`라 승인 정책을 완화하는
+   setup 변경도 적용된다).
    `setup.proposals` 항목이 `{prepare, name}`이면 적용하지 않고 `design/<name>.proposal.json`·`.plan.json`·`.prepared.json`만 남긴다
    (사람이 아직 승인하지 않은 이전 작업). `{interrupt, name, afterWrites?}`는 같은 파일을 남기고 apply를 모델 파일 `afterWrites`개(기본 1)
    쓰기 뒤에 멈춰 미완료 트랜잭션을 남긴다(apply 중 끊김). 그 뒤로는 Core가 `inspan recover` 전까지 모든 작업을 거부한다.
@@ -206,7 +207,8 @@ compile → prepare, 승인이 필요 없으면 apply), `{"compile": 앱 경로,
 **결과 그래프.** 무인 세션이라 승인이 필요한 변경은 prepared 요청으로 멈추는 것이 맞다. 그래서 최종 모델에 이번 실행의 대기 요청을
 적용해 본 그래프로 사실을 본다. 대기 요청은 `final/`의 작업 파일 중 아직 커밋되지 않은 ChangeSet을 담은 prepared 요청(없으면 compile 계획)이고,
 ChangeSet마다 prepared를 우선해 가장 최근 파일 하나를 쓴다. 적용은 임시 복사본에서만 한다. 그 승인은 채점기의 것이며 남지 않는다
-(`approvedBy: "inspan-evals scorer (scratch copy only; not a human approval)"`, repair 요청이면 `approvedVia: interactive_tty`).
+(`approvedBy: "inspan-evals scorer (scratch copy only; not a human approval)"`, `approvalRequirement`의 `alwaysExplicit`·`humanTerminal`이나
+`riskFlags`의 `important_change`가 있는 요청이면 `approvedVia: interactive_tty`).
 적용하지 못한 요청은 `outcome.pendingRequests[].error`에 적는다.
 
 **결과 판정.** 승인이 필요한 prepared 요청이 있으면 `awaiting_approval`, 아니면 커밋된 새 트랜잭션이 있으면 `applied`,

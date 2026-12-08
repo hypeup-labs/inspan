@@ -22,7 +22,7 @@ inspan = "inspan.cli.entry:main"
 
 # One importable package (src/inspan) with its subpackages. The contract folders stay at the repository
 # root for reading on GitHub; they have no __init__.py and are shipped as package data
-# inside inspan/ (see core_resources.resource_directory).
+# inside inspan/ (see core.resources.resource_directory).
 [tool.setuptools]
 packages = ["inspan", "inspan.core", "inspan.code", "inspan.intake", "inspan.ai", "inspan.report", "inspan.cli", "inspan.gui", "inspan.gui.static", "inspan.schemas", "inspan.agents", "inspan.docs", "inspan.adapters"]
 package-dir = { inspan = "src/inspan", "inspan.gui.static" = "src/inspan/gui/static", "inspan.schemas" = "schemas", "inspan.agents" = "agents", "inspan.docs" = "docs", "inspan.adapters" = "adapters" }

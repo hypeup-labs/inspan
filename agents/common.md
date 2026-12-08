@@ -138,7 +138,7 @@ decision. Never silently substitute another View for a missing selected one.
 
 Check scope, lifecycle, revision/hash and `omittedContentIds` before relying on
 the text. Fetch omitted bodies through `get` or a larger context budget. Draft
-and review Nodes remain candidates, not approved design, yet a decision they record
+Nodes remain candidates, not confirmed design, yet a decision they record
 still binds later requests until it is revised (section `questions`); deprecated bodies
 are excluded. That holds for a decision a person stated. A value the model picked among
 conflicting sources, with an open question (`q_…`), an open `x-conflicts` entry or another
@@ -624,8 +624,9 @@ a request Balanced would stop for is applied at once and waits for the person's 
   never with `--non-interactive`; under AI decision mode only `--ai`, section `ai-decides`), `inspan config loop-mode on|off` or `inspan init --preset loop`, and
   never propose an `update_config` touching `/approval/deferReview`. Accepting is the person's review.
 - When `inspan change` still exits 4, its notes list `blockedBy` (`strict_mode`, `operation_review`,
-  `external_deploy`, `schema_migration`, `destructive_change`, `repair`, `config_change`,
-  `restructuring`, `queue_full`): stop as for any approval. Never split, re-scope or roll back
+  `external_deploy`, `schema_migration`, `destructive_change`, `weakens_rule`, `important_change`,
+  `skeleton_change`, `repair`, `config_change`, `restructuring`, `queue_full`, `owner_human`,
+  `last_verifies`): stop as for any approval. Never split, re-scope or roll back
   changes to get under `maxOpen` or around a block.
 - To undo a deferred change, only prepare the rollback
   (`inspan rollback <chg> --reason "…" --out design/rollback-<chg8>.prepared.json`) and ask the person
@@ -762,9 +763,10 @@ ledger questions (`questions`: never answer them yourself, except under `ai-deci
   then skipping it is not done. What the person must decide ends the reply as a question.
 - Keep the calls per request few: one `inspan change` (under `ai-decides` with `--ai-decide` on that
   first call) and `inspan finish` twice, the first call (under `ai-decides` with `--ai`) and the `--ran`
-  call (a bind it stopped on: its `decideArgv`). Start from `inspan context` (not `inspan config --summary`,
-  `types`, `rules` and `content-schemas` one by one); read the full `inspan config`, `--help` or a section
-  only when a command fails and its error does not say what to pass.
+  call with `--settle` (under `ai-decides` with `--ai NAME` too; a bind it stopped on: its `decideArgv`).
+  Start from `inspan context` (not `inspan config --summary`, `types`, `rules` and `content-schemas` one
+  by one); read the full `inspan config`, `--help` or a section only when a command fails and its error
+  does not say what to pass.
 
 <!-- section: conflicts -->
 ## 7. Handle refusal, conflict, and recovery explicitly

@@ -35,6 +35,8 @@ CODE_SPAN = re.compile(r'(?<!`)(`+)(?!`)((?:(?!\n\s*\n).)+?)(?<!`)\1(?!`)', re.S
 LINK = re.compile(r'!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
 # Commands the docs name only to say they do not exist ("there is no `inspan plan` command").
 ABSENT_COMMANDS = {'inspan plan'}
+# Commands cli/main.py hands their words before argparse runs, with the options they read themselves.
+SELF_PARSED = {('hook', 'git-post-merge'): {'--project'}}
 # What a span holds after the command: a shell chain, a pipe or a comment.
 COMMAND_END = re.compile(r'\s*(?:&&|\|\||;)|\s\|\s|\s#')
 PLACEHOLDER = re.compile(r'^(?:<.*|\[.*|\{.*|.*…|.*\.\.\.)$')
@@ -86,13 +88,16 @@ def command_problems(command, root=None):
 
     The command is cut at `&&`, `;`, ` | ` and a comment. `a/b` or `a|b` names alternative subcommands. A placeholder
     (`<id>`, `…`, `...`) where a subcommand belongs stops the walk, and the options after it are not judged. Each
-    option must belong to the deepest parser reached or to the program; an option's value is skipped.
-    `--` ends option checking: finish/fix record the external test command after that separator.
+    option must belong to the deepest parser reached; a program option (`--project`, `--wait`) counts only before the
+    first subcommand, because after it argparse rejects one the subcommand lacks (`inspan scan … --project`, exit 64).
+    An option's value is skipped. `--` ends option checking: finish/fix record the external test command after that
+    separator.
     """
     root = root or cli.parser()
     program = options(root)
     words = COMMAND_END.split(command, 1)[0].split()[1:]
     parsers, problems, descending, known = [root], [], True, True
+    own = SELF_PARSED.get(tuple(words[:2]), set())
     i = 0
     while i < len(words):
         word = words[i].strip('[]')
@@ -101,10 +106,10 @@ def command_problems(command, root=None):
             break
         if word.startswith('-') and len(word) > 1 and not word.startswith('-' * 3):
             flag = word.split('=', 1)[0]
-            accepted = dict(program)
+            accepted = dict(program) if parsers == [root] else {}
             for parser in parsers:
                 accepted.update(options(parser))
-            if known and flag not in accepted:
+            if known and flag not in accepted and flag not in own:
                 problems.append(f'unknown option {flag}')
             action = accepted.get(flag)
             if action is not None and action.nargs != 0 and '=' not in word and i < len(words) \
@@ -229,6 +234,9 @@ class DocumentCommandTests(unittest.TestCase):
         self.assertEqual(command_problems('inspan trace/difff X', root), ['unknown subcommand difff'])
         # An option of another subcommand does not pass: only the deepest parser's and the program's count.
         self.assertEqual(command_problems('inspan git status --commit abc', root), ['unknown option --commit'])
+        # A program option after a subcommand that lacks it: argparse rejects it (exit 64), so the docs must not.
+        self.assertEqual(command_problems('inspan scan status x --project app', root), ['unknown option --project'])
+        self.assertEqual(command_problems('inspan --project app scan status x', root), [])
 
     def test_inline_commands_are_extracted_and_fences_are_skipped(self):
         import tempfile

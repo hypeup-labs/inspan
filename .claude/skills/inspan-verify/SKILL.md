@@ -9,9 +9,9 @@ description: Choose and run the right checks for a change in the Inspan reposito
 
 | Changed | Run |
 | --- | --- |
-| Any `.md` under `docs/`, `agents/`, `adapters/`, READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, skills | `test_agent_docs` + every test that names that doc (step 2) |
+| Any `.md` under `docs/`, `agents/`, `adapters/`, READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, skills | `test_agent_docs`, `test_doc_constants` + every test that names that doc (step 2) |
 | One Core/code/intake module | its `test_<area>*.py` modules, then the full suite before finishing |
-| CLI parser, options, output, exit codes | `test_cli*`, `test_agent_docs`, the command's own tests |
+| CLI parser, options, output, exit codes | `test_cli*`, `test_agent_docs`, `test_doc_constants`, the command's own tests |
 | `gui/*.py` | `test_gui_*.py`; response shapes also hit `src/inspan/gui/static/tests/*-contract.json` |
 | `gui/static/*.mjs`, `strings.*.mjs` | `node --test "src/inspan/gui/static/tests/*.test.mjs"` |
 | `gui/palette.json` | `python tools/build_tokens.py` (writes `tokens.css`), then `--check` and `test_gui_tokens` |
@@ -30,7 +30,7 @@ grep -ln "from inspan.core.apply_engine\|apply_engine" tests/*.py
 Python tests run from inside `tests/` with the repository virtualenv, so sibling helper modules import:
 
 ```bash
-cd tests && ../.venv/bin/python -m unittest test_agent_docs test_cli -v
+cd tests && ../.venv/bin/python -m unittest test_agent_docs test_doc_constants test_cli -v
 ```
 
 Full suite (about 25 minutes, run it in the background) and browser modules from the repository root:

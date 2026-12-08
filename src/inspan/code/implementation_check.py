@@ -1648,8 +1648,10 @@ def node_verification(root, query, node_id):
     """What the records say of one Node, inside the caller's read gate on a checked model. Read only.
 
     `content`: the semantic result of the newest impact review of this Node that reports one (`passed` or
-    `failed`), for the Node as it is now (its revision and hash: `reviewed` or `failed`), or for an earlier
-    Node (`outdated`); `none` without one. `implementation`, for a Node of a Config `implementation.layers`
+    `failed`), for the Node's design as it is now (`reviewed` or `failed`: the basis's nodeDesignHash equals the
+    Node's design fingerprint, so a transition among draft, review and approved or an x-* annotation edit keeps
+    it; a basis written without nodeDesignHash compares the Node's revision and hash), or for an earlier design
+    (`outdated`); `none` without one. `implementation`, for a Node of a Config `implementation.layers`
     layer (else `not_expected`): `confirmed` when a confirmed implements binding exists, every file so bound
     has a current latest observation, and the Node's latest recorded test run passed and is current; else the
     first of `gaps` (CODE_GAPS order). A dead or stale file (Artifact `condition`) is not code (`binding_counts`).

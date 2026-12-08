@@ -23,9 +23,11 @@ The approver is a person at this page: the GUI is local, and an AI with a shell 
 anyway, so nothing more than the server's browser checks (loopback Host, Origin/Sec-Fetch-Site, the per-start
 token) stands in the way, and the record says honestly where the decision was made (`approvedVia: gui`). A host
 AI never calls these routes (agents/common.md). Three kinds stay in the terminal: an erasure (prepared_erasure,
-never listed), a repair request and a change that weakens the approval policy (approvalRequirement.humanTerminal; Apply
-takes only `approvedVia: interactive_tty` for both): `canAct` is false (blockedBy `repair` or `human_terminal`), POST
-answers 409 TERMINAL_ONLY, and the line to copy stays.
+never listed), a repair request and a request with approvalRequirement.humanTerminal (a weakened approval policy:
+approval.decider, aiScope, deferReview, policy or drafts; a skeleton change; an open owner: human question, or its
+owner, removed without an answer; a change of the config migration setting). Apply takes only `approvedVia:
+interactive_tty` for both, or an AI decision under the delegated `all` scope: `canAct` is false (blockedBy `repair` or
+`human_terminal`), POST answers 409 TERMINAL_ONLY, and the line to copy stays.
 """
 import os
 import re

@@ -7,8 +7,8 @@ The project is licensed under the [MIT License](LICENSE).
 
 ## Development setup
 
-Use Python **3.10+**. Node.js is also needed to run the TodoList application checks and the
-implementation workflow tests. The CI configuration uses Node **22**; the Python Core does not require Node at runtime.
+Use Python **3.10+**. Node.js is also needed to run the GUI browser-module tests, the TodoList application checks
+and the implementation workflow tests. The CI configuration uses Node **22**; the Python Core does not require Node at runtime.
 
 From the repository root:
 
@@ -88,6 +88,13 @@ Add `--upgrade-from <git ref>` to also upgrade a project written by that ref's w
 The wheel is built from the working tree, so the check first warns about untracked files under `src/`, `schemas/`, `agents/`,
 `adapters/` and `docs/` (`python tools/check_tracked.py`); add them in the same commit as the files that use them.
 
+For GUI changes, also run the browser-module tests and check that the committed color tokens match `palette.json`:
+
+```bash
+node --test "src/inspan/gui/static/tests/*.test.mjs"
+python tools/build_tokens.py --check
+```
+
 Application and design checks for the TodoList fixture can also be run directly:
 
 ```bash
@@ -112,7 +119,7 @@ The changed paths select the Core scope:
 | --- | --- |
 | Bundled docs, agent instructions or adapter instructions only | Fast harness and document/adapter contracts, plus an installed-wheel check on Linux |
 | General source or test changes | Complete suite on Linux with Python 3.10 and 3.14; native paths, encoding, filesystem and CLI checks on macOS and Windows with Python 3.14 |
-| Package version, Core/code/intake/AI modules, schemas, packaging, `.gitattributes`, CI tools, shared HTTP test transport or selected persistence/portability tests; manual Core run | Complete suite on Linux, macOS and Windows with Python 3.10 and 3.14 |
+| Package version, Core/code/intake/AI modules, `cli/setup.py`, schemas, packaging, `.gitattributes`, CI tools, shared HTTP test transport, selected persistence/portability tests or any path outside the classes above; manual Core run or unknown change set | Complete suite on Linux, macOS and Windows with Python 3.10 and 3.14 |
 
 The fast harness uses Python 3.10 and runs before the platform jobs. GUI tokens and browser modules run once.
 Each full platform job runs three test processes and validates their combined results before checking the wheel.
@@ -147,6 +154,8 @@ Keep [README.md](README.md) and [README.ko.md](README.ko.md) aligned on features
 link new contract pages from the documentation index. `tests/test_agent_docs.py` checks that every relative link
 in the Markdown docs resolves and that every `inspan …` command they show (inline or fenced) uses real subcommands
 and options. The same checks include `guide/en/` and `guide/ko/`, their matching page sets, and source links.
+`tests/test_doc_constants.py` checks that lists and values the docs copy from code constants (open-items categories
+and gates, `blockedBy` reasons, `humanTerminal` values, exit codes, `init` presets) still equal the code.
 Build the documentation site with `python -m mkdocs build --strict` after installing `requirements-docs.txt`.
 See the [documentation maintenance guide](guide/en/development.md#documentation-site) for preview and Pages deployment.
 

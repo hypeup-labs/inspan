@@ -61,8 +61,11 @@ stderr에 세 줄을 출력한다. 첫 줄은 `Inspan GUI: http://127.0.0.1:<por
 상세 패널의 두 배지는 이 Node에 **남은 기록**을 보인다(`gui.verification`, `implementation_check.node_verification`).
 Inspan이 직접 검사하는 것은 구조뿐이고, 배지는 세션이 남긴 영향 검토·관찰·테스트 실행을 읽을 뿐이다.
 
-- **내용**: 내용 결과(semantic `passed`/`failed`)를 담은 가장 최근 영향 검토가 지금 리비전·해시의 Node를 본 것이면
-  「내용 검토됨」(실패면 「내용 검토 실패」), 이전 리비전을 본 것뿐이면 「이전 버전만 검토됨」, 없으면 「내용 검토 안 됨」(회색).
+- **내용**: 내용 결과(semantic `passed`/`failed`)를 담은 영향 검토 가운데 지금의 Node를 본 것이 있으면 그 가장 최근 것의 결과로
+  「내용 검토됨」(실패면 「내용 검토 실패」), 이전 버전을 본 것뿐이면 「이전 버전만 검토됨」, 없으면 「내용 검토 안 됨」(회색).
+  검토 basis에 `nodeDesignHash`가 있으면 지금의 Node인지를 설계 지문(`node_lifecycle.design_fingerprint`)으로 가른다. 그래서 draft·review·approved
+  사이 전이와 `x-*` 주석 키만 고친 편집은 배지를 유지하고, `deprecated`로 가거나 거기서 나오는 전이와 설계 내용 변경은 「이전 버전만 검토됨」을 만든다.
+  `nodeDesignHash`가 없는 기록은 리비전·해시로 가른다(`implementation_check._content_review`).
 - **구현**: 구현 대상 레이어(`implementation.layers`)의 Node만 본다. 확정된 `implements` 파일이 있고, 그 파일들의 최신 관찰이
   `current`이고, 최근 테스트 실행이 통과·최신이면 「구현 확인됨」. 아니면 첫 빈칸을 보인다: 「코드 연결 없음」「코드 연결 제안만 있음」
   「관찰 오래됨」「테스트 없음」「테스트 실패」「테스트 오래됨」. 레이어 밖이면 「구현 대상 아님」(회색).
@@ -281,7 +284,7 @@ Node 하나를 가운데 두고 렌즈로 보는 연결 화면, 등록 파일 �
     쓸 수 없는 표지·View는 고치는 Proposal 요청(`how.fixDoc`)이다. 손으로 고친 문서(`edited`)는 「내가 할 일」에서 편집을 Node Proposal로
     옮겨 달라는 AI 요청(`how.carry`: 승인·적용과 다시 쓰기는 사람)과 `render --doc` 줄을 함께 복사하게 하고, AI 결정 모드에서는 편집을 Node로
     옮겨 직접 결정한 뒤 다시 쓰라는 AI 요청(`how.carryDecide`)이다. 일반 `aiDecide` 문구는 쓰지 않는다.
-  - 한 묶음에서 질문·등록 파일 관찰·설계 지연·생성 문서·무방비 규칙·제안 Edge가 10개를 넘는 범주는 맨 앞의 요약 행 하나로 접힌다: 수와 분포(상태별 등), 범주의 일괄 명령(없으면
+  - 한 묶음에서 질문·추정·등록 파일 관찰·설계 지연·생성 문서·무방비 규칙·조사 작업·초안·제안 Edge·코드 이관(`open_items.FOLDABLE`)이 10개를 넘는 범주는 맨 앞의 요약 행 하나로 접힌다: 수와 분포(상태별 등), 범주의 일괄 명령(없으면
     그 범주를 다 보는 `inspan open-items --category … --details`) 복사, 그 범주만 50행씩 넘기는 "전체 N ›"(`?who=&category=&offset=`).
   - 확인하지 않은 범주는 까닭과 함께 한 줄(`확인 안 함 (NOT_GIT_WORKTREE)`)로 남고(managed가 아닌 프로젝트의 꺼진 `coverage`는 수 0이라
     여기 들지 않는다), 아래에 CI 게이트 명령
@@ -455,10 +458,10 @@ Node 하나를 가운데 두고 렌즈로 보는 연결 화면, 등록 파일 �
   어디로 가는지는 위 「화면」 표의 「별칭 주소」 줄에 있다.
 - **요청.** 페이지 자신은 `/api/project` 하나만 묻고, 나머지는 열린 탭이 묻는다. 어느 탭도 모든 Node를 한 번에 읽지 않는다.
   `/api/bulk`는 전체 플로우 탭만, 자기 답(`/api/overview`)을 그린 뒤에 묻는다. 탭 이름 옆 수(`/api/review/summary`)와 상태(`/api/status`)는 어느 탭에서나 묻는다. 이 둘과 `/api/project`를 빼면 첫 화면이 묻는 것은 이렇다.
-  `#focus`(Home)는 `/api/home`. `#focus/node/<id>`는 어느 렌즈든 `/api/focus/node/{id}`와 `/api/nodes/{id}`(상세)이고, 그 답을 그린 뒤에 두 사다리 `/api/focus/node/{id}/reach`와
+  `#focus`(Home)는 `/api/home`이고, 그 답을 그린 뒤에 승인 대기 카드의 `/api/pending`과 「남은 일」 카드의 `/api/open-items`를 묻는다. `#focus/node/<id>`는 어느 렌즈든 `/api/focus/node/{id}`와 `/api/nodes/{id}`(상세)이고, 그 답을 그린 뒤에 두 사다리 `/api/focus/node/{id}/reach`와
   카드의 출처 `/api/focus/node/{id}/source`(출처 렌즈도 이 답을 그린다)를 묻고, 출처를 그린 뒤에 이력 수 `/api/find?kind=changes&node=<id>&limit=1`을 묻는다.
   `#focus/rule/<id>`는 거기에 `/api/focus/rule/{id}`를 더한다. `#focus/file/<id>`는 `/api/focus/file/{id}`이고, 그 답을 그린 뒤에 `/api/focus/file/{id}/doc`를 묻는다.
-  `#focus/doc/<id>`, `#focus/batch/<id>`, `#focus/change/<id>`는 저마다 `/api/focus/doc/{id}`, `/api/focus/batch/{id}`, `/api/focus/change/{id}` 하나다. `#find/…`는 `/api/find`. 전체 플로우는 `/api/overview`, 그 뒤에 `/api/bulk`, 최근 변경 카드의 `/api/find?kind=changes&limit=10`, 승인 대기 카드의 `/api/pending`, 하네스 띠의 `/api/history?limit=6`.
+  `#focus/doc/<id>`, `#focus/batch/<id>`, `#focus/change/<id>`는 저마다 `/api/focus/doc/{id}`, `/api/focus/batch/{id}`, `/api/focus/change/{id}` 하나다. `#find/…`는 `/api/find`. 전체 플로우는 `/api/overview`, 그 뒤에 `/api/bulk`, 최근 변경 카드의 `/api/find?kind=changes&limit=10`, 승인 대기 카드의 `/api/pending`, 「남은 일」 카드의 `/api/open-items`, 하네스 띠의 `/api/history?limit=6`.
   구조는 `/api/structure`(흐름 지도), `/api/structure/flow/{id}`, `/api/structure/flow/{id}/rests`(`#structure/rests/…`), `/api/structure/unassigned`, 층별 보기면 `/api/structure/layers`·`/layer/{L}`·`/area`, Node 주소면 `/api/structure/node/{id}`와 `/api/nodes/{id}`.
   업무 단계는 `/api/steps`. 문서·보고서는 `/api/views`와 `/api/exports`. 검토는 `/api/find`(큐의 첫 쪽)와 고른 Edge의 `/api/review/edges/{id}`. 별칭 주소는 그 주소가 가는 화면이 묻는 것을 묻는다.
   한 걸음 걸으면 `/api/focus/node/{id}`와 `/api/nodes/{id}` 둘을 묻고, 그 답을 그린 뒤에 두 사다리와 출처를, 출처를 그린 뒤에 이력 수를 묻는다. 한 Node의 렌즈를 바꾸면 규칙 범위를 처음 열 때의 `/api/focus/rule/{id}` 말고는 묻지 않는다. 그룹을 펼치거나 쪽을 넘기면 `/api/focus/node/{id}/group` 하나를 묻는다. 목록의 쪽을 넘기면 `/api/find` 하나를 묻는다.
@@ -1239,7 +1242,7 @@ stderr에 traceback을 찍지 않으며 `INSPAN_DEBUG`를 켰을 때만 남긴�
 | `GET /api/pending` | 읽기만: `design/`의 준비 요청 파일, 이력의 ChangeSet 경로, 요청 재구성(아래 「승인 대기 응답」) | `apply --approve` |
 | `GET /api/deferred` | 읽기만: `gui.deferred.deferred_payload`, 사후 검토 큐(아래 「사후 검토 섹션」) | `change-review list` |
 | `GET /api/pending/item?path=&lang=` | `gui.approve.item_payload`: 준비 요청 하나의 검토 패널(쉬운 요약, 작업 100행, 승인 요건과 이유, 영향 후보 100행, 경고 30행, 승인 파일 상태, `canAct`·`blockedBy`·`canReject`, 기본 승인자). `--read-only`여도 있다 | `apply --approve`(TTY의 요약) |
-| `GET /api/open-items?who=&category=&offset=` | `open_items.open_items`(앱 폴더를 `--project`로 쓴 명령, `HistoryCache`의 이력, 서버 장부의 질문 `gui.api.ledger_questions_of`): `result`는 CLI의 JSON 보고서에서 범주의 `items`·`next`를 뺀 것(원본 수, `owners`, `digest`, `activity`, `notifications`, 범주의 상태·까닭·범위)과 `notificationItems{total, listed, offset, rows}`(기본 주의 알림 10행), `work.human`·`work.ai`(`{total, offset, byCategory, folded, listed, rows}`, 보고서 순서로 각 10행. 행은 범주, 대상 필드, 사람 행의 복사할 `command`. 질문 글은 300자까지). 기본 작업 묶음은 `decisions`를 제외한다. 알림의 `decisionPreview`는 160자, `reasonPreview`·`evidencePreview`는 300자, `importantChangesPreview`는 600자까지며 원본은 CLI에서 읽는다. 한 묶음에서 10개를 넘는 `questions`·`code`·`unguarded`·`edges`는 `folded`의 `{category, total, by, details, next}`가 되고 행에서 빠진다(`listed`는 남은 행 수). `who=human|ai`면 그 묶음만 `offset`부터 50행이고, `category`를 더하면 그 범주만이다. `who` 없는 `offset`·`category`는 400 `INVALID_INPUT`. 답은 16,384바이트(`WORK_BYTES`)까지라 넘으면 긴 묶음의 끝 행을 다음 쪽으로 넘긴다(묶음마다 1행은 남고 `total`은 그대로). `gui.cli`는 카드 명령, `gui.failOnAny`는 CI 게이트 명령. 모델이 유효하지 않으면 `result: null`과 `gui.unavailable` | `open-items --format json` |
+| `GET /api/open-items?who=&category=&offset=` | `open_items.open_items`(앱 폴더를 `--project`로 쓴 명령, `HistoryCache`의 이력, 서버 장부의 질문 `gui.api.ledger_questions_of`): `result`는 CLI의 JSON 보고서에서 범주의 `items`·`next`를 뺀 것(원본 수, `owners`, `digest`, `activity`, `notifications`, 범주의 상태·까닭·범위)과 `notificationItems{total, listed, offset, rows}`(기본 주의 알림 10행), `work.human`·`work.ai`(`{total, offset, byCategory, folded, listed, rows}`, 보고서 순서로 각 10행. 행은 범주, 대상 필드, 사람 행의 복사할 `command`. 질문 글은 300자까지). 기본 작업 묶음은 `decisions`를 제외한다. 알림의 `decisionPreview`는 160자, `reasonPreview`·`evidencePreview`는 300자, `importantChangesPreview`는 600자까지며 원본은 CLI에서 읽는다. 한 묶음에서 10개를 넘는 `open_items.FOLDABLE` 범주(`questions`·`estimates`·`code`·`lag`·`docs`·`unguarded`·`scan`·`drafts`·`edges`·`migration`)는 `folded`의 `{category, total, by, details, next}`(`by`는 `open_items.fold_by`의 분포)가 되고 행에서 빠진다(`listed`는 남은 행 수). `who=human|ai`면 그 묶음만 `offset`부터 50행이고, `category`를 더하면 그 범주만이다. `who` 없는 `offset`·`category`는 400 `INVALID_INPUT`. 답은 16,384바이트(`WORK_BYTES`)까지라 넘으면 긴 묶음의 끝 행을 다음 쪽으로 넘긴다(묶음마다 1행은 남고 `total`은 그대로). `gui.cli`는 카드 명령, `gui.failOnAny`는 CI 게이트 명령. 모델이 유효하지 않으면 `result: null`과 `gui.unavailable` | `open-items --format json` |
 | `GET /api/steps` | `gui.steps.steps_payload`: L1 레인(`source` steps·transitions·list·none, `steps`, `next`, `children`, `links`의 `at`·`ats`(Edge가 가리키는 모든 단계), `files`, `dependents`·`dependentsCut`·`dependentsLayers`(자르기 전 층별 수), 단계마다 따로 따라간 `stepDependents`(`{단계 경로: {rows, cut, layers}}`), 레인별 `broken`(단계만 못 읽은 레인은 링크를 그대로 싣고, 따라가지 못한 레코드는 `unfollowed`에 가리키는 Edge 수); `children`도 `description`·`links`·`files`·`dependents`·`stepDependents`를 같은 모양으로), 기대는 Node 정보 `nodes`, 역할·용어 칩, `brokenLinks` | `list --layer L1`, `edges` |
 | `GET /api/structure?offset=` | `gui.structure.structure_flows`: 업무 흐름 한 쪽(50개, `total`·`next`). 흐름마다 단계 수, 기대는 Node 수 `nodes`와 많은 type 4개 `kinds`(나머지 `kindsMore`), 하위 흐름 수, `broken`·`dropped`, 다음 흐름 `following`(8개). 답의 `nodes`는 읽을 수 있는 Node 수, `unassigned`는 어느 흐름에도 기대지 않는 Node 수. 흐름 표는 `gui.steps.lane`·`dependents`로 스냅샷마다 한 번 만든다 | `list --layer L1`, `change` |
 | `GET /api/structure/flow/{id}?offset=` | `structure_flow`: 레인 또는 그 아래 L3 `user_flow` 하나. 단계(40개까지)와 상태 전이(80개까지, `from`·`to`는 단계 번호), 묶음 `groups`(`at` 단계 번호, null은 흐름 전체; `count` 바로 기대는 Node 수, `deeper` 그 아래 Node 수; `boxes`는 이 쪽의 박스, 박스마다 `below`·`sub`·`status`), `previous`·`following`·`subflows`(8개), 하위 흐름이면 속한 레인 모두 `parents`(8개, 흐름 순서). `broken`은 `code`와 줄인 `message`. 박스는 단계 순, 흐름 전체가 마지막으로 한 쪽 50개. 흐름이 아닌 ID는 404 | `get` |
@@ -1277,7 +1280,7 @@ stderr에 traceback을 찍지 않으며 `INSPAN_DEBUG`를 켰을 때만 남긴�
 | `POST /api/review/sessions/{id}/abandon` (`--read-only`이면 없음) | `gui.sessions.abandon_session`: `abandon.json` 배타 생성 | — |
 | `POST /api/review/defers` (`--read-only`이면 없음) | `gui.sessions.save_defers`: 보류 파일 하나 배타 생성 | — |
 | `POST /api/pending/apply` (`--read-only`이면 없음) | `gui.approve.apply_pending`: `{path, requestHash, approvedBy?}`. 필요하면 승인 파일(`approvedVia: "gui"`) 배타 생성, `apply_changeset` | `apply --approve` |
-| `POST /api/pending/reject` (`--read-only`이면 없음) | `gui.approve.reject_pending`: `{path, requestHash, rejectedBy, reason?}`. `status: rejected` 승인 파일 배타 생성 | — |
+| `POST /api/pending/reject` (`--read-only`이면 없음) | `gui.approve.reject_pending`: `{path, requestHash, rejectedBy?, reason?}`(`rejectedBy`가 없으면 앱 폴더의 `git config user.name`, 둘 다 없으면 400 `INVALID_INPUT`). `status: rejected` 승인 파일 배타 생성 | — |
 | `POST /api/deferred/accept` (`--read-only`이면 없음) | `gui.deferred.accept_deferred`: `{changeSetIds[1..100], reviewedBy?, reason?}`. 사후 검토 수락 기록(`reviewedVia: gui`) 추가 | `change-review accept` |
 | `POST /api/deferred/rollback` (`--read-only`이면 없음) | `gui.deferred.rollback_deferred`: `{changeSetId, reason}`. `design/rollback-<chg8>[-N].prepared.json`에 rollback 요청을 새로 씀(적용은 승인 대기 카드) | `rollback --out` |
 | `POST /api/export` | `render_view`/`render_report` + 배타 생성 | `render --out`, `report --out` |
@@ -1472,7 +1475,7 @@ Edge뿐이다. 깨진 Edge 레코드, 끝 Node가 깨지거나 없는 Edge, Arti
 영향 후보, 경고, 승인 파일 상태를 보인다. 서버는 작업·영향 후보를 100행, 경고를 30행까지 싣고, 페이지는 목록마다 30행만 그린 뒤 나머지 수를 적는다. 답은 256 KiB까지이고 넘치면 목록을 줄여 `cut`에 적는다.
 중요 값(Node의 `content.x-important`)을 깨는 요청은 승인 이유에 `important_change` 줄(키·경로·이전 값과 새 값·`why`)이 들고, 경고의
 `IMPORTANT_CHANGE: …` 줄은 앞에 「중요로 표시된 값을 바꿉니다:」 표시를 붙여 그린다(`pending-review.mjs` `warningRow`). 이 요청은 터미널 전용이
-아니어서 패널에서 사람이 승인·적용하거나 거부한다. AI 결정 모드에서도 AI는 승인하지 못하므로, 카드가 사람에게 가는 알림이다. 이력 상세의 승인 이유도 같은 규칙 이름(`important_change`)의 말을 쓴다.
+아니어서 패널에서 사람이 승인·적용하거나 거부한다. AI 결정 모드라도 AI 범위가 `standard`이면 AI는 승인하지 못하므로, 카드가 사람에게 가는 알림이다. 유효한 AI 범위 `all`에서는 AI가 CLI(`approve --ai`·`change --ai-decide`)로 승인할 수 있다. 이력 상세의 승인 이유도 같은 규칙 이름(`important_change`)의 말을 쓴다.
 
 - **버튼.** 승인이 필요하면 「승인하고 적용」, 아니면 「적용」, 그리고 「거부」. 「거부」는 승인 파일 자리가 비었을 때만 보인다(`canReject`:
   그 자리의 파일은 덮어쓰지 않으므로, 이미 승인 기록이 있으면 거부를 기록할 수 없다). 누르면 확인 단계(이름, 앞 8자리, ChangeSet ID를 다시 보임)를 거쳐야 보낸다.
@@ -1488,11 +1491,11 @@ Edge뿐이다. 깨진 Edge 레코드, 끝 Node가 깨지거나 없는 Edge, Arti
   (`cli.apply.refuse_rejected`, GUI는 목록에서 빠진 요청이라 409 `NOT_PENDING`). `NAME.approval.json`이면 기록의 requestHash가 달라도 같다:
   같은 이름으로 다시 준비한 요청도 거부된 변경이다. `approve --out`도 그 파일을 덮어쓰지 않는다. 사람이 거부 기록을 옮기거나 AI가 새 Proposal 이름으로 준비한다
   (`inspan change`가 노트로 알린다).
-- **409.** `NOT_PENDING`(이미 적용됨·다시 준비됨·거부됨 등, `reason`), `REQUEST_CHANGED`(패널을 연 뒤 파일이 바뀜), `TERMINAL_ONLY`(영구 삭제, 또는 깨진 레코드 repair가 필요),
+- **409.** `NOT_PENDING`(이미 적용됨·다시 준비됨·거부됨 등, `reason`), `REQUEST_CHANGED`(패널을 연 뒤 파일이 바뀜), `TERMINAL_ONLY`(영구 삭제, 깨진 레코드 repair가 필요, 또는 `humanTerminal` 요청),
   `APPROVAL_EXISTS`. 패널을 연 뒤 생긴 거부는 요청 안의 재검사에서 `NOT_PENDING`(`reason: rejected`)이다. 423 `GUI_BUSY`는 다른 쓰기가 진행 중일 때다. 패널은 까닭을 보이고 카드를 다시 읽는다. 409이거나 오류에 `approvalPath`가 있으면
   열린 패널의 요청도 다시 읽어, 새 requestHash와 승인 파일 상태로 다시 그린다.
-- **터미널에만 남는 것.** 영구 삭제(`apply_erasure`)는 목록에 들지 않고 두 라우트 모두 `TERMINAL_ONLY`다. 승인 정책을 약하게 바꾸는
-  요청(`approvalRequirement.humanTerminal`: decider `ai`, loop 모드 켜기·넓히기, 모드 낮추기·명시 목록 줄이기)도 카드에 버튼이 없고(`blockedBy: human_terminal`) 승인·거부 모두 `TERMINAL_ONLY`다. repair가 먼저 필요한 요청은 패널이 버튼 대신
+- **터미널에만 남는 것.** 영구 삭제(`apply_erasure`)는 목록에 들지 않고 두 라우트 모두 `TERMINAL_ONLY`다. 사람의 승인을 터미널에서만 받는
+  요청(`approvalRequirement.humanTerminal`: 승인 정책 완화인 `approval.decider`(decider `ai`)·`approval.aiScope`(`all`로 넓히기)·`approval.deferReview`(loop 모드 켜기·넓히기)·`approval.policy`(모드 낮추기·명시 목록 줄이기)·`approval.drafts`(초안 기한 늘리기), 골격 변경 `skeleton`, 답 없이 열린 `owner: human` 질문이나 그 owner를 없애는 `x-inferred.owner`, 코드 이관 설정 변경 `migration`)도 카드에 버튼이 없고(`blockedBy: human_terminal`) 승인·거부 모두 `TERMINAL_ONLY`다. repair가 먼저 필요한 요청은 패널이 버튼 대신
   복사할 줄을 보인다. 승인 파일 자리에 GUI가 쓸 수 없는 파일이 있는 요청(`canAct: false`, `blockedBy: approval_file`)도 버튼이 없다.
   `apply --approve`도 그 파일을 거부하므로, 사람이 파일을 옮긴 뒤에 GUI나 터미널에서 다시 결정한다.
 - **`--read-only`.** `GET /api/pending/item`은 있고 POST 둘은 라우트 표에 없다. 패널은 버튼 없이 복사할 줄만 보인다.
@@ -1779,6 +1782,9 @@ workDirExists, ignored}`. `items`의 항목은 카드에서 `decisions`와 `appr
   Host, Origin, 토큰 검사는 다른 GET 라우트와 같다(403 `FORBIDDEN_ORIGIN`).
 - 응답과 인자의 꼴은 `static/tests/home-contract.json`의 표본을 서버 테스트(`tests/test_gui_home.py`의 `ContractTests`)와 화면 테스트가 함께 붙든다.
   화면 테스트는 `home-contract.mjs`로 표본을 읽고, 표본에 없는 요청·인자·필드를 결함으로 친다. 이 파일들은 테스트용이라 배포물에 들어가지 않는다.
+- 출처·문서·입력 묶음·ChangeSet 라우트(`/api/focus/node/{id}/source`, `/api/focus/doc|batch|change/{id}`, 이 넷의 `…/group`, `/api/focus/file/{id}/doc`),
+  `/api/find`의 `documents`·`batches`·`questions`·`changes`, 통합 검색의 `change`·`edge` 묶음, `/api/home`의 `documents`·`changes` 런처의 꼴은
+  `static/tests/source-contract.json`의 표본을 서버 테스트(`tests/test_gui_source.py`의 `ContractTests`)와 화면 테스트(`source-contract.mjs`)가 함께 붙든다.
 
 ### 렌즈 응답
 

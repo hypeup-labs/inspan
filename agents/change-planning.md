@@ -74,8 +74,9 @@ Use `artifact-observation show <Artifact ID>` to distinguish current bytes from
 missing, changed or unobserved files. A hash match is not a test result. Plan
 necessary binding reassignments with Modeling and preserve unrelated bindings;
 missing mappings remain explicit coverage gaps, not proof no implementation exists.
-Lifecycle transitions and automatic draft resets affect the whole design state;
-review their compiled impacts even when content watchPaths do not match the edit.
+A transition to or from `deprecated` and an automatic draft reset affect the whole Node;
+review their compiled impacts even when content watchPaths do not match the edit. A transition
+among draft, review and approved changes no design and seeds nothing (`lifecycle_only`).
 Use `inspan list --lifecycle approved` (or `review`) to see which affected designs are
 no longer draft.
 
@@ -230,8 +231,10 @@ Inspect returned `lifecycleChanges` when present, `impacts`, `warnings`, and `ap
 including `required`, `effectiveMode`, affected `nodeIds`, risk flags, `balancedReviewReasons`
 and `operationReview` (`detected`, `matched`, `contextComplete`). Reconcile newly reported
 impacts with the review before handoff. Prepared output also carries
-`impactAnalysis.causes` (why each Node was reached; `notPropagated` lists `x-` annotation
-edits and suggested/`related_to` relations that seed nothing; an edit of `x-*` keys alone is no
+`impactAnalysis.causes` (why each Node was reached; `notPropagated` lists what seeds nothing:
+`x-` annotation edits, transitions among draft, review and approved (`lifecycle_only`),
+suggested, rejected and `related_to` relations and the confirmation of an existing Edge (`confirmation_only`;
+its source stays a candidate); an edit of `x-*` keys alone is no
 `destructive_change` unless it hides an open `x-conflicts` entry, and owes no code) and `approvalRequirement.requiredBy`
 (each rule, operation and Node that requires approval). A no-change note cannot remove an
 affected Node from policy; follow `required`, not your own risk classification. An automatic

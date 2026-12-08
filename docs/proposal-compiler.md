@@ -154,7 +154,7 @@ changed` 후보로 넣는다. suggested·rejected·related_to 제거는 후보�
 변경은 Balanced에서 `confirmed_relationship`으로 승인받는다.
 
 **영향 설명.** `compileInfo.impactAnalysis`와 prepared 요청의 `impactAnalysis`는 같은 구조다. `status: computed`이므로
-빈 `impacts`는 "계산했고 없음"이다. `seeds`는 전파를 시작한 Node와 이유(`content` 경로, `lifecycle`, `delete`, `relation`의 Edge),
+빈 `impacts`는 "계산했고 없음"이다. `seeds`는 전파를 시작한 Node와 이유(`content` 경로, `lifecycle`, `delete`, 복원의 `restore`, repair의 `repair`, `relation`의 Edge),
 `notPropagated`는 분석했지만 전파하지 않은 변경(`annotation_only`, `lifecycle_only`(draft·review·approved 사이 전이. `deprecated`로 가거나 거기서 나오는 전이는 `lifecycle` seed), `non_propagating_relation`, `confirmation_only`), `causes`는 후보마다 원인이다.
 `upstream_change`(시드 Node와 후보가 의존하는 첫 Edge의 ID·유형·방향 `outgoing`; 전체 경로는 `impactHops`),
 `relation_change`(이 요청이 후보에서 나가는 전파 Edge를 만들거나 바꾸거나 지움), `plan_listed`(계획에만 있고 Core가 다시 찾지 못함).
@@ -240,7 +240,7 @@ Node 의존성 영향 후보를 추가하지 않는다. Query API는 `get_config
 `check_proposal(proposal, project=None) -> {status, scope, errors, warnings}`는 모델을 읽기만 한다.
 `validate_proposal`은 같은 검사의 `errors`만 돌려준다. CLI는
 `inspan validate-proposal proposal.json --project …`로 같은 JSON을 출력하며 오류가 있으면 코드 1,
-입력·저장소 오류면 코드 2를 반환한다. 모델은 읽기 경로와 같은 `partition_snapshot`으로 읽는다. 깨진 저장 레코드(JSON 아님, id 없음,
+입력·저장소 오류면 코드 2(잠금 대기를 넘긴 `STORE_BUSY`처럼 다시 실행할 오류는 75), 명령줄 사용법 오류면 64를 반환한다. 모델은 읽기 경로와 같은 `partition_snapshot`으로 읽는다. 깨진 저장 레코드(JSON 아님, id 없음,
 스키마 실패)는 `<id>: Node document is invalid: <첫 오류> (<path>); run inspan repair --check`로, 그 레코드를 가리키는 연산은
 `<opId>: node <id> is broken; run inspan repair --check`로 보고한다. `python -m inspan.core.validate_proposal`의 PASS/FAIL 평문도
 같은 함수를 사용한다. 프로젝트를 주면 Config 변경을 반영한 최종 정책으로 **최종 모델의 모든 Node**

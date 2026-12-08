@@ -249,7 +249,7 @@ Proposal의 `operations`에 다음 항목을 넣고 compile → prepare → appl
 }
 ```
 
-허용 경로는 `/project`, `/approval`, `/ai`, `/validation`, `/implementation` 및 그 하위 경로와 `/keyScheme`이다. `add/replace/remove`만
+허용 경로는 `/project`, `/approval`, `/ai`, `/validation`, `/implementation`, `/migration` 및 그 하위 경로와 `/keyScheme`이다. `add/replace/remove`만
 지원하고 최종 데이터는 Config Schema를 만족해야 한다. 없는 중간 객체는 자동 생성하지
 않는다. `schemaVersion`·`revision`·임의 ID는 패치할 수 없으며 Core가 revision을 1 증가시킨다.
 한 Proposal/ChangeSet에 Config update는 하나만 넣고 여러 필드 수정은 changes에 묶는다.
@@ -265,9 +265,10 @@ Content 검증 선택은 [작성 규칙 계약](content-schemas.md)을 따른다
   그 변경의 승인은 변경 전 Strict를 따른다. 이름·adapter 메타데이터 수정도 같은 범위다.
 - Balanced에서는 `config_change`로 검토 승인을 요구한다. Autonomous는 레이어·위험·작업별 정책을
   따른다. Config 변경만을 위한 항상-수동 승인 규칙은 없다.
-- Config에서는 기본/레이어 모드 완화, 명시 승인 위험·작업 항목 제거, `approval.deferReview` 추가·`maxOpen`
-  상향·`destructive`의 `block`→`defer`만 `destructive_change`로 분류한다(`deferReview` 제거는 강화). 이름·adapter·검증 크기 같은 일반 설정 수정은 아니다. 생략된 위험 목록은 기본 보호 목록을 의미하므로 이를 `[]`로
-  추가하는 것도 보호 제거다. 반대로 추가만으로 정책을 강화하면 그 자체는 파괴적 변경이 아니다.
+- Config에서는 승인 보호 완화(`approval.terminal_settings`)만 `destructive_change`로 분류한다: 기본/레이어 모드 완화, 명시 승인 위험·작업 항목 제거,
+  `approval.deferReview` 추가·`maxOpen` 상향·`destructive`의 `block`→`defer`(`deferReview` 제거는 강화), `approval.decider`를 `ai`로,
+  `approval.aiScope`를 `all`로, `approval.drafts`의 `graceChangeSets`·`maxHoldChangeSets` 상향이다. 이름·adapter·검증 크기 같은 일반 설정 수정은 아니다. 생략된 위험 목록은 기본 보호 목록을 의미하므로 이를 `[]`로
+  추가하는 것도 보호 제거다. 반대로 추가만으로 정책을 강화하면 그 자체는 파괴적 변경이 아니다. config `migration` 변경은 파괴적 변경이 아니지만 `humanTerminal`(`migration`)이다.
 - 변경이 완료 확정된 뒤 **다음 ChangeSet부터** 새 승인 정책을 적용한다. 완화·강화 모두 같다.
   이미 준비한 요청과 승인 기록은 Config 변경으로 무효화되므로 다시 준비하고 필요한 승인을 받는다.
 - Content 검증은 같은 요청의 **최종 Config + 전체 최종 live Node**를 사용한다. 강화된 규칙과
@@ -301,8 +302,10 @@ Config 기록 직후 프로세스가 종료되어도 Core 읽기는 복구 전�
    (`interactive_tty`는 stdin·stderr가 TTY이고 host AI의 셸이 아닐 때만: `CLAUDECODE`가 있는 Claude Code의 셸은 의사 터미널 감싸기로 TTY가 생겨도
    사람의 터미널이 아니라 `NON_INTERACTIVE_APPROVAL`이다. 같은 판정이 `config loop-mode|ai-decides|migration`, `change-review accept`, `decisions ack`,
    지연 검토 프리셋의 `init`에도 쓰인다)(`gui`는 GUI 승인 대기 패널에서 사람이 승인·거부한 것). 있으면 ChangeSet과 저널 이력에 그대로 보존하고 `trace`에서 읽을 수 있다. 없는 승인 파일도 유효하며 Core는 이 값으로 승인 요구를 완화하지 않는다. `standard`의 repair 요청(`alwaysExplicit`)은 `interactive_tty`여야 한다. 유효한 `all`은 근거를 기록한 AI 승인도 받는다.
-   `humanTerminal`(승인 정책을 약하게 바꾸는 Config 변경: `approval.decider`를 `ai`로, `approval.deferReview` 켜기·넓히기, `approval.policy` 모드 낮추기·명시 목록 줄이기)도
-   `standard`에서 `interactive_tty`만 받는다(`APPROVAL_REQUIRED`). 이 요청은 모드와 관계없이 `required: true`다. `all` 활성화도 변경 전 정책으로
+   `humanTerminal`이 붙은 요청도 `standard`에서 `interactive_tty`만 받는다(`APPROVAL_REQUIRED`). 값은 승인 정책을 약하게 바꾸는 Config 변경(`approval.decider`를 `ai`로,
+   `approval.aiScope`를 `all`로, `approval.deferReview` 켜기·넓히기, `approval.policy` 모드 낮추기·명시 목록 줄이기, `approval.drafts` 기한 올리기)과 config `migration` 변경(`migration`),
+   골격 변경(`skeleton`), 답 없이 열린 `owner: human` 질문이나 그 담당을 없애는 변경(`x-inferred.owner`)이다. `approval.important`는
+   저널에 커밋된 요청에 든 값을 읽기만 하고 Core가 붙이지 않는다([Config 변경](contracts.md#config-변경)). 이 요청은 모드와 관계없이 `required: true`다. `all` 활성화도 변경 전 정책으로
    승인하므로 새 권한을 자기 요청에 쓰지 못한다. 이미 유효한 `all`의 후속 요청은 그 범위의 AI 승인을 받는다. `approvedVia: ai_decision`은
    [AI 결정 모드](operation-approval.md#ai-결정-모드)의 AI 승인이다. Apply는 잠금 안에서 decider를 다시 읽어 `ai`가 아니면 `AI_DECIDES_OFF`,
    `approvalRequirement.aiDecision.decidable`이 아니면 `AI_NOT_DECIDABLE`로 거부한다. 완전 삭제의 AI 승인은 유효한 `all`에서만 받는다. ChangeSet에 `aiDecisions`가 있는데
@@ -349,12 +352,13 @@ Autonomous는 영향 레이어와 별도 위험 정책 내에서 상태 전환�
 source를 검토 후보로 만든다. suggested 관계 추가는 후보를 만들지 않는다("suggested Edge는 전파 근거가 아니다",
 제거 규칙과 같다). `watchPaths` 밖의 초안 필드 추가처럼 영향 후보가 없으면
 자동 처리한다. `/content/x-*` 주석 키만 바꾼 편집도 후보를 만들지 않는다([주석 키](proposal-compiler.md#json-patch-지원-범위)).
-draft·review·approved 사이의 명시적 전이도 설계를 바꾸지 않아 seed 없이 `notPropagated`에 `lifecycle_only`로 남고 후보를 만들지 않는다.
-`deprecated`로 가거나 거기서 나오는 전이는 Node 전체를 seed로 삼는다(`impact_paths.ImpactAnalysis.lifecycle_change`). 그래서 전이만 한
-요청에는 영향 레이어의 승인 모드가 붙지 않는다.
 그런 편집은 `review`·`approved` Node를 `draft`로 되돌리지도 않는다(`node_lifecycle.revise_node`). 설계 필드가
 그대로라 승인 상태도 그대로이고, 상태 변경이 없으니 Node 전체 seed도 없다. 편집 자체는 초안이 아닌 Node의 수정이라 Balanced에서
 `non_draft_node`로 계속 승인을 받는다.
+draft·review·approved 사이의 명시적 전이도 설계를 바꾸지 않아 seed 없이 `notPropagated`에 `lifecycle_only`로 남고 후보를 만들지 않는다.
+그래서 이 전이만 한 요청에는 영향 후보 레이어의 승인 모드가 붙지 않는다(대상 Node 레이어의 모드와 Balanced의 `lifecycle_transition`, 초안이 아닌
+Node의 `non_draft_node`는 그대로다). `deprecated`로 가거나 거기서 나오는 전이는 Node 전체를 seed로 삼고(`impact_paths.ImpactAnalysis.lifecycle_change`),
+그 영향 후보가 승인 대상에 들어가 그 레이어의 승인 모드를 받는다.
 이는 구조 기반 실행 분류이며, 의미적 중요도나 구현 정합성이 검증됐다는 뜻은 아니다.
 
 Balanced의 준비 결과는 `approvalRequirement.balancedReviewReasons`에 다음 사유를 기록한다.
@@ -374,10 +378,15 @@ Balanced의 준비 결과는 `approvalRequirement.balancedReviewReasons`에 다�
 | `incomplete_context` | 승인 평가를 직접 호출하면서 연산·영향 문맥을 생략함 |
 | `artifact_change` | 추가 작업(suggested 연결만 더하기, 범위 안의 authored 연결)이 아닌 Artifact 변경(confirmed binding 추가, `gap`을 단 confirmed binding 추가(authored 범위 안이어도), binding·단위·파일 필드 변경·삭제, `condition` 설정·변경·삭제, Artifact 삭제) |
 | `unclassified_operation` | 자동 허용 대상으로 분류되지 않은 연산 |
+| `rollback` | 완료된 ChangeSet을 보정하는 복원 연산이 있음 |
+| `node_restore` | 휴지통의 Node를 복원함 |
+| `repair` | Core 밖 편집으로 깨진 레코드를 고침([repair](#깨진-레코드-복구repair)) |
+| `draft_hold` | Node 보류(`x-draftHold`)를 더하거나 바꾸거나 지움 |
 
 **승인 이유 설명.** `approvalRequirement.requiredBy`는 승인을 요구한 규칙마다 한 항목을 둔다.
 `rule`은 `strict_mode`(레이어), `balanced_review`(`reason`과 그 사유를 낸 `operationIds`·`nodeIds`), `explicit_risk`,
-`operation_review`, `always_explicit`이고 `message`가 한 문장으로 설명한다. `risky_change`와 `explicit_risk`의 `operationIds`는
+`operation_review`, `always_explicit`, `human_terminal`(`skeleton` 밖의 `humanTerminal`), `important_change`, `owner_human`, `last_verifies`,
+`skeleton_change`이고 `message`가 한 문장으로 설명한다. `risky_change`와 `explicit_risk`의 `operationIds`는
 다시 계산한 전후 상태가 파괴적인(`destructive_change`) 연산이다. 변경 전체의 위험(재배분, content 규칙 마이그레이션, 다른 버림)은
 연산을 가리키지 않으므로 `operationIds`가 없을 수 있다. 승인이 필요 없으면 빈 배열이다.
 결정은 `required`, `balancedReviewReasons` 등의 필드가 내리며 `requiredBy`는 그 근거를 보일 뿐이다.
@@ -390,7 +399,7 @@ prepared 요청은 이 필드와 `impactAnalysis`([영향 설명](proposal-compi
 
 위험 분류 `destructive_change`는 Patch 문구가 아니라 Core가 재구성한 **변경 전후 문서**로 판단한다. 모든 이전 값은 저널에 남고 rollback으로 되돌릴 수 있으므로 값 수정 자체는 손실이 아니다. 파괴적 변경은 다음과 같다. Node 삭제, Node `summary`·`content`에서 대신할 키 없이 기존 키 제거·배열 축소·객체나 배열을 스칼라로 바꾸는 것(`content`의 최상위 `x-*` 주석 키는 따로 본다. 주석 키를 더하거나 고치거나 지우는 것은 `annotation_only`로 손실이 아니고, 설계 키를 주석 키로 옮기면 설계에서 빠진 것이다), 열린 `x-conflicts` 항목을 `resolved`로 닫지 않고 숨기는 것(항목·키 삭제, ID 변경, 항목이 깨짐, `open`인 채 `path` 변경이나 기존 해석의 삭제·문구 변경. 해결·`inContent` 이동·해석이나 출처 추가·`topic`·`nodeIds` 수정은 아니다. 모양이 깨진(`malformed`) 항목은 다른 주석과 같다), `confirmed`이면서 `related_to`가 아닌(영향을 전파하는) Edge의 삭제나 `confirmed` 해제, Edge endpoint·유형 변경, Config의 승인 보호 완화, confirmed `verifies` binding 수가 줄어드는 Artifact 변경(등록 삭제나 binding 제거·확정 해제: Node가 테스트된다는 근거가 사라진다), Node split/merge, 영구 삭제다. 제목·값·배열 원소 수정, 키·원소 추가, 키 이름 변경(같은 자리에 더한 키가 지운 키 값의 구조를 그대로 가지면 이름 변경이다. 더한 키 하나는 지운 키 하나만 대신한다), `suggested` Edge의 거절·삭제·근거 수정, `watchPaths` 조정, View·휴지통 기록 변경, confirmed `verifies` 수를 줄이지 않는 Artifact 변경, rollback과 휴지통 복원은 그 자체로 파괴적이지 않다. 단 rollback이나 복원이 위 손실을 되돌리는 효과를 내면(예: 생성한 Node를 지우는 보정) 같은 기준으로 분류한다. `suggested`/`rejected` Edge를 `confirmed`로 올리는 `update_edge`(작업 유형 `edge.confirm`)도 손실이 아니다. 따로 `weakens_rule`은
 변경 전 Node가 규칙(L0, 또는 `approval.RULE_TYPES` 유형의 L1)일 때 삭제·deprecated 전환·설계 값(`summary`·`content` 설계 키의 잎)
-수정이나 제거를 표시한다(값 추가와 `x-*` 주석은 아니다. rollback·복원도 같은 기준)([승인 규칙](operation-approval.md)). Balanced는 확정 관계를 만드는 이 수정에 `confirmed_relationship`과 `relationship_update` 사유로 계속 승인을 요구하고, Autonomous는 레이어·`requiresExplicitApprovalForOperations`(`edge.confirm`) 정책 안에서 자동 적용할 수 있다. 변경 전 `requiresExplicitApprovalFor`에 해당 위험이 있으면 별도 명시적 승인이 필요하다. 설정이 생략되면 파괴적 변경·배포·스키마 마이그레이션을 명시 승인 대상으로 취급한다. 빈 배열은 프로젝트가 그 별도 요구를 명시적으로 해제한 설정이며, 이를 새로 추가하는 변경도 변경 전 정책의 승인을 따른다. 외부 배포와 마이그레이션은 실행 연산에 포함되지 않는다.
+수정이나 제거를 표시한다(값 추가와 `x-*` 주석은 아니다. rollback·복원도 같은 기준)([승인 규칙](operation-approval.md)). Balanced는 확정 관계를 만드는 이 수정에 `confirmed_relationship`과 `relationship_update` 사유로 계속 승인을 요구하고, Autonomous는 레이어·`requiresExplicitApprovalForOperations`(`edge.confirm`) 정책 안에서 자동 적용할 수 있다. 변경 전 `requiresExplicitApprovalFor`에 해당 위험이 있으면 별도 명시적 승인이 필요하다. 설정이 생략되면 파괴적 변경·배포·스키마 마이그레이션·열린 질문이나 충돌의 해결·제거(`resolves_question`)를 명시 승인 대상으로 취급한다(`approval.DEFAULT_EXPLICIT_RISKS`). 빈 배열은 프로젝트가 그 별도 요구를 명시적으로 해제한 설정이며, 이를 새로 추가하는 변경도 변경 전 정책의 승인을 따른다. 외부 배포와 마이그레이션은 실행 연산에 포함되지 않는다.
 
 위험 `important_change`도 같은 자리에서 판정한다. update·transition·delete(휴지통)·복원(rollback 포함)의 재구성한 변경 전후 Node와,
 split/merge(`validate_restructuring` 뒤 각 source Node)마다 `important.broken_important`를 부른다. 변경 전 Node의 `x-important` 항목이
@@ -520,7 +529,7 @@ ChangeSet의 repair `entity: config`, `targetId: project`, `path: config.json`.
 JSON·스키마가 깨졌거나 content policy가 거부되는 `config.json`을 고친다. 경로 1은 `inspan repair config.json`, 경로 2는 Proposal
 `replace_config`(`inspan repair --draft-out FILE config.json`)다.
 - **범위.** `config.json`이 없으면 저장소가 열리지 않으므로(초기화 미완료) 범위 밖이다.
-- **시작 검사.** 깨진 config는 정책이 아니다. 시작 모델은 preset 없이 `init`이 쓰는 config(`project.default_config`: `balanced`, 명시 승인 위험 3종)를 읽고,
+- **시작 검사.** 깨진 config는 정책이 아니다. 시작 모델은 preset 없이 `init`이 쓰는 config(`project.default_config`: `balanced`, 명시 승인 위험 4종)를 읽고,
   승인 요구와 content policy 변경(`schema_migration`)을 그 기준으로 판정한다. 새 config의 정책은 사람이 승인한 그대로 쓴다.
 - **승인.** `config.repair`(항상 명시 승인). 다른 깨진 레코드와 함께 있으면 한 ChangeSet에서 고친다.
 

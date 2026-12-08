@@ -312,7 +312,7 @@ def managed_next(app):
         "check it; lag is a Node that states a name the code dropped: revise the Node, or record content.x-notInCode, "
         "by Proposal; docs is a generated document that is not the rendering of its View: inspan render --doc PATH). "
         "In CI: inspan open-items --fail-on merge --no-ledger (the merge gate: the loop gate plus "
-        "questions, conflicts, deferred and rules) "
+        "questions, conflicts, deferred, rules and drafts) "
         + (f"(inspan guard ci {project} prints a workflow with the merge gate)." if in_git else
            "(this application is not in a Git worktree: inspan guard ci prints the CI workflow once it is).")
         + " code is in both because once an edit of a registered file is committed, or without Git, only code "

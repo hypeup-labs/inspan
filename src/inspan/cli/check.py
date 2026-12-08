@@ -129,7 +129,7 @@ def add_open_items(commands, project):
     sub.add_argument("--fail-on", action="append", metavar="CATEGORY[,...]",
                      help="exit 1 when a named category has an item; one not checked makes the gate a draft, not a failure "
                           f"({'|'.join(OPEN_ITEMS_FAIL_ON)}; loop = {MANAGED_GATE}, the gate finish and fix check; "
-                          "merge = loop plus questions, conflicts, deferred and rules, the CI gate)")
+                          "merge = loop plus questions, conflicts, deferred, rules and drafts, the CI gate)")
     sub.add_argument("--baseline", type=Path, metavar="FILE",
                      help="with --fail-on: an earlier open-items --format json output; a category then fails only on "
                           "items whose itemKey is not in its itemKeys (the gate adds baseline {digest, known, new})")

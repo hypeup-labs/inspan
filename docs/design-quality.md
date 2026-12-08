@@ -66,7 +66,7 @@ severity(warning 또는 info), entity/targetId/revision, JSON Pointer, 관련 no
 `status: reported`는 검사를 실행했다는 뜻이며 품질 합격을 뜻하지 않는다. 구조 오류가 있으면
 `not_checked`, findings는 빈 목록이고 오류를 반환한다. `brokenRecordCount`(읽을 수 없는 모델 파일 수)와 `reason`도 담는다.
 `reason`은 깨진 파일이 있으면 `inspan repair --check`, 없으면 `inspan validate`를 안내한다. 유효한 부분집합으로 계산하지 않는다([복구](repair.md)). 의미·구현 검증은 항상 unverified다.
-CLI 종료 코드는 보고 성공(경고 포함) 0, 구조 오류로 미검사 1, 잘못된 입력/잠금/복구 필요 2다.
+CLI 종료 코드는 보고 성공(경고 포함) 0, 구조 오류로 미검사 1, 잘못된 입력/복구 필요 2, 잠금(`STORE_BUSY`, 그대로 다시 실행) 75다.
 기존 validate가 순환 관계 등을 warnings로 분류한 결과도 그대로 보존한다. 이 보고는 실행할
 ChangeSet의 사전 조건과 더 엄격한 Apply 검사를 대신하지 않는다.
 
