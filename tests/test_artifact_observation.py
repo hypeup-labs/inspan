@@ -17,7 +17,11 @@ from inspan.core.artifact_observation import (
 from inspan.core.apply_engine import prepare_apply, recover_transaction
 from inspan.core.query import ModelQuery
 from inspan.core.file_fingerprint import FingerprintError
-from inspan.core.impact_review import ImpactReviewError, prepare_impact_review, record_impact_review, get_impact_reviews
+from inspan.core.impact_review import (ImpactReviewError, ReviewStatus, prepare_impact_review, record_impact_review,
+                                       get_impact_reviews)
+from inspan.core.apply_engine import check_documents
+from inspan.core.history import HistoryQuery
+from inspan.core.model_store import read_snapshot
 from inspan.core.model_store import encode_json, project_access, RecoveryRequiredError, StoreError
 from inspan.core.rollback import prepare_rollback
 
@@ -282,6 +286,23 @@ class ArtifactReviewTests(ObservationCase):
         self.assertEqual(item['implementationFreshness'], 'current')
         self.assertEqual(item['validation']['implementation'], 'reported_passed')
         self.assertEqual(get_impact_reviews(self.project,self.source)['validationAuthority'], 'reported_only')
+
+    def test_review_status_reads_each_cited_observation_history_once(self):
+        # open-items asks for every completed ChangeSet under one read: a history read per evidence entry
+        # validated every record of it again and grew with the project.
+        self.save()
+        with project_access(self.project, mode='read') as root, \
+                patch('inspan.core.impact_review.observation_records', wraps=observe.observation_records) as reads, \
+                patch('inspan.core.impact_review.observation_status', wraps=observe.observation_status) as states:
+            query, _ = check_documents(read_snapshot(root))
+            reviews = ReviewStatus(root, HistoryQuery(root), query)
+            first, second = reviews.status(self.source), reviews.status(self.source)
+        self.assertEqual((reads.call_count, states.call_count), (1, 1))
+        self.assertEqual(first, second)
+        item = next(i for i in first['items'] if i['nodeId'] == 'n_prd_003')
+        self.assertEqual(item['implementationFreshness'], 'current')
+        self.file.write_bytes(b'changed code')  # a later read sees the drift
+        self.assertEqual(self.item()['implementationFreshness'], 'stale')
 
     def test_file_only_drift_clears_implementation_result_but_keeps_semantic_report(self):
         record = self.save(); self.file.write_bytes(b'changed code')

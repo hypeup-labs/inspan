@@ -83,9 +83,11 @@ class _Shared:
     dependencies, the hop table, the closure of the initiating edits, and each entry's document hash and
     content contract. Built once per call that reviews many candidates (candidate_reviews, get_impact_reviews)."""
 
-    def __init__(self, query, source, model=None):
-        """`model` is a `_ModelIndex` of the same `query` when one is shared across ChangeSets (ReviewStatus)."""
+    def __init__(self, query, source, model=None, observations=None):
+        """`model` is a `_ModelIndex` of the same `query` when one is shared across ChangeSets (ReviewStatus);
+        `observations` an `_Observations` of the same root and `query`, read once for all of them."""
         self.query = query
+        self.observations = observations
         model = model if model is not None else _ModelIndex(query)
         self.outgoing = model.outgoing
         self.index = hop_index(source['changeSet'].get('impactHops'))
@@ -303,6 +305,32 @@ def _observation(root, ref):
     return next((r for r in observation_records(root, ref['artifactId']) if r['id'] == ref['observationId']), None)
 
 
+class _Observations:
+    """The observation histories and states that review freshness reads, each read once under one read gate.
+
+    Many reviews cite the same few observations, and reading a history validates every record in it: read per
+    evidence entry, a model with hundreds of reviews reads each history thousands of times. The records are
+    read-only to callers. A history that cannot be read raises on every ask, as observation_records does."""
+
+    def __init__(self, root, query):
+        self.root, self.query = root, query
+        self._records, self._states = {}, {}
+
+    def record(self, ref):
+        """The stored observation an artifactEvidence entry names, or None."""
+        artifact_id = ref['artifactId']
+        if artifact_id not in self._records:
+            self._records[artifact_id] = {r['id']: r for r in observation_records(self.root, artifact_id)}
+        return self._records[artifact_id].get(ref['observationId'])
+
+    def state(self, artifact_id, record):
+        """observation_status(...)['state'] of one stored record."""
+        key = (artifact_id, record['id'])
+        if key not in self._states:
+            self._states[key] = observation_status(self.root, self.query, artifact_id, record)['state']
+        return self._states[key]
+
+
 def _check_artifact_evidence(root, request):
     """A file-tracked request names one stored observation for every registered file of its prepared scope."""
     if 'artifactScope' not in request:
@@ -321,9 +349,11 @@ def _artifact_freshness(root, query, context, request, shared=None):
     reasons = []
     if request['artifactScope'] != _artifact_scope(query, context, shared):
         reasons.append('artifact_scope_changed')
+    observed = shared.observations if shared is not None and shared.observations is not None \
+        else _Observations(root, query)
     for ref in request['artifactEvidence']:
-        record = _observation(root, ref)
-        state = 'observation_missing' if record is None else observation_status(root, query, ref['artifactId'], record)['state']
+        record = observed.record(ref)
+        state = 'observation_missing' if record is None else observed.state(ref['artifactId'], record)
         if state != 'current':
             reasons.append(ref['artifactId'] + ':' + state)
     return ('stale' if reasons else 'current' if request['artifactScope'] else 'untracked'), reasons
@@ -565,14 +595,16 @@ class ReviewStatus:
     """`get_impact_reviews` of one or many ChangeSets over one history and one checked model.
 
     The caller holds the read gate on `root`; `query` is `check_documents`'s result of its snapshot. The
-    erased review scopes and the model's dependency index are read once and shared by every ChangeSet
-    asked for (`open_items` asks for each completed ChangeSet with candidates).
+    erased review scopes, the model's dependency index and the observation histories that file evidence cites are
+    read once and shared by every ChangeSet asked for (`open_items` asks for each completed ChangeSet with
+    candidates).
     """
 
     def __init__(self, root, history, query):
         self.root, self.history, self.query = root, history, query
         self._erased = None
         self._model = None
+        self._observations = None
 
     def status(self, change_set_id, source=None):
         """What get_impact_reviews returns for one ChangeSet. `source` is `_source` of it when already read."""
@@ -582,7 +614,8 @@ class ReviewStatus:
             from .erasure import erased_review_scopes
             self._erased = erased_review_scopes(root)
             self._model = _ModelIndex(query)
-        shared = _Shared(query, source, self._model)
+            self._observations = _Observations(root, query)
+        shared = _Shared(query, source, self._model, self._observations)
         items = [_review_item(root, query, source, change_set_id, node_id, candidate, self._erased, shared)
                  for node_id, candidate in sorted(candidates.items())]
         return deepcopy({'changeSetId': change_set_id, 'transactionId': source['transactionId'], 'items': items,
@@ -603,7 +636,7 @@ def candidate_reviews(root, query, change_set_id, node_ids, history=None):
     source, candidates = _source(history, change_set_id)
     from .erasure import erased_review_scopes
     erased_scopes = erased_review_scopes(root)
-    shared = _Shared(query, source)
+    shared = _Shared(query, source, observations=_Observations(root, query))
     result = {}
     for node_id in node_ids:
         candidate = _candidate(candidates, node_id)
