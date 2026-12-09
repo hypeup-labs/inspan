@@ -132,7 +132,7 @@ def inspan_texts(root):
 
 
 def staleness(root, arm, S):
-    sections, table_vals, catalog = (baseline_texts if arm == 'baseline' else inspan_texts)(root)
+    sections, table_vals, catalog = (inspan_texts if arm == 'inspan' else baseline_texts)(root)
     rule_stale, rule_missing = [], []
     for key in spec.ALL_RULES:
         if key in S['retired'] or key not in S['history']:

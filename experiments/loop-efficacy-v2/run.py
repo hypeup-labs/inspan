@@ -3,6 +3,7 @@ until the hidden pass threshold is reached. Resumable: state is saved after ever
 
   python run.py --arm baseline --exp ~/inspan-loop-exp
   python run.py --arm inspan   --exp ~/inspan-loop-exp --inspan-bin ~/develop/inspan/.venv/bin
+  python run.py --arm contract --exp ~/inspan-loop-exp --model claude-haiku-5-5
 
 Hidden files (state, oracle results, transcripts) live in <exp>/hidden/<arm>/, the agent's workspace in
 <exp>/arms/<arm>/. The agent never receives anything from hidden/ except QA reports built from the oracle.
@@ -79,6 +80,7 @@ def retrieve(notes_text, query, k=4, limit=700):
 # ---------------------------------------------------------------- prompts (same for both arms)
 DONE = {'baseline': '완료 조건: `python3 -m unittest discover -s tests -t .` 통과.',
         'inspan': '완료 조건: `python3 -m unittest discover -s tests -t .` 통과, `inspan open-items --fail-on loop` 통과.'}
+DONE['contract'] = DONE['baseline']
 
 
 def build_prompt(tid, modules, arm, last):
@@ -299,7 +301,7 @@ def pick_reports(st, failing, k):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--arm', choices=['baseline', 'inspan'], required=True)
+    ap.add_argument('--arm', choices=['baseline', 'inspan', 'contract'], required=True)
     ap.add_argument('--exp', required=True)
     ap.add_argument('--claude', default='claude')
     ap.add_argument('--model', default=None)

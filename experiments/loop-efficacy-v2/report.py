@@ -102,7 +102,7 @@ def main():
     args = ap.parse_args()
     affected = affected_by_change()
     result = {}
-    for arm in ('baseline', 'inspan'):
+    for arm in ('baseline', 'inspan', 'contract'):
         turns = load(args.exp, arm)
         if turns:
             summary, series = summarise(turns, affected)

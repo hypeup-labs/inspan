@@ -38,6 +38,13 @@ WHERE = {
               '모듈을 만들 때는 그 모듈의 명세(쓰는 규칙·결정·용어·문구 포함)를 먼저 설계 모델로 옮긴 뒤 구현한다. '
               '설계를 바꾸는 방법은 아래 Inspan 블록을 따른다. 모델로 옮긴 뒤에는 모델만 고치고 `docs/`는 받은 원본 그대로 둔다.',
 }
+# The contract arm: the baseline plus a lightweight discipline (one place for rule values, contract tests that tie
+# each customer sentence and notice output to the rule constants it states). No design model.
+WHERE['contract'] = WHERE['baseline'] + (
+    '\n- 규칙 값: `app/rules.py`의 상수 한 곳에만 두고, 코드와 문구를 만드는 곳은 그 상수를 가져다 쓴다. 숫자를 다른 곳에 다시 적지 않는다.'
+    '\n- 계약 테스트: `tests/test_contracts.py`에 문구 키(`content/ko.json`)와 안내·알림·화면 출력마다 그 문장이 쓰는 규칙 상수의 '
+    '대응표를 두고, 문장 속 숫자(표기 규칙의 다른 표기 \'5만원\'·\'2주\'·\'0.12\' 포함)가 `app/rules.py`의 현재 값과 맞는지 검사한다. '
+    '문구나 출력을 새로 만들거나 규칙을 바꿀 때 대응표도 함께 고친다.')
 NOTES = '# 작업 기록\n\n작업마다 `## <작업 번호> <한 줄 요약>` 절을 끝에 추가한다.\n'
 
 
