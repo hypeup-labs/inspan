@@ -27,14 +27,14 @@
 ```bash
 # 파일럿: Haiku로 A·C 변경 50건
 experiments/contract-poc/start.sh ~/contract-poc claude-haiku-5-5 haiku1 "A C" --limit 50
-# 본 실행: 같은 라벨로 다시 시작하면 멈춘 곳부터 이어서 300건까지 간다
-experiments/contract-poc/start.sh ~/contract-poc claude-haiku-5-5 haiku1 "A B C"
-experiments/contract-poc/start.sh ~/contract-poc claude-haiku-5-5 haiku2 "A B C"
-experiments/contract-poc/start.sh ~/contract-poc claude-sonnet-5-5 sonnet1 "A B C"
-experiments/contract-poc/start.sh ~/contract-poc claude-opus-5-5 opus1 "A B C"
+# 본 실행은 새 폴더에서 처음부터. 파일럿은 50건 뒤 안정화 턴을 이미 돌았으므로 이어 붙이지 않는다.
+experiments/contract-poc/start.sh ~/contract-poc-full claude-haiku-5-5 haiku1 "A B C"
+experiments/contract-poc/start.sh ~/contract-poc-full claude-haiku-5-5 haiku2 "A B C"
+experiments/contract-poc/start.sh ~/contract-poc-full claude-sonnet-5-5 sonnet1 "A B C"
+experiments/contract-poc/start.sh ~/contract-poc-full claude-opus-5-5 opus1 "A B C"
 
-python3 experiments/contract-poc/report.py ~/contract-poc            # 조건별 표
-python3 experiments/contract-poc/remeasure.py ~/contract-poc C-haiku1 # 침묵 표면(월말 커밋, 사후)
+python3 experiments/contract-poc/report.py ~/contract-poc-full            # 조건별 표
+python3 experiments/contract-poc/remeasure.py ~/contract-poc-full C-haiku1 # 침묵 표면(월말 커밋, 사후)
 ```
 
 로그는 `<EXP>/<조건>-<라벨>.log`, 작업 공간은 `<EXP>/arms/<조건>-<라벨>`(git, 월말 태그 `month-XX`),
